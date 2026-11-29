@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: MPL-2.0
+// An Armory in memory, for `pnpm dev` in a plain browser and for the tests: a small catalog, installs that take a moment and
+// report progress, the BattalionOS row. Nothing here touches a disk or a network.
+import type { ArmoryApi } from "./api";
+import type { OsUpdateInfo } from "./osUpdate";
+import type { ArmoryProgress, Catalog, InstalledApp, LocalRepo } from "./types";
+
+export interface LocalOptions {
+  catalog?: Catalog;
+  installed?: InstalledApp[];
+  os?: OsUpdateInfo;
+  /** ms per progress step (0 in tests). */
+  stepMs?: number;
+}
+
+const sample: Catalog = {
+  apps: [
+    { id: "files", source: "local", compatible: true, name: "Files", publisher: "SuperiorSoft LLC", summary: "Browse and edit your files", version: "0.2.0" },
+    { id: "notes", source: "local", compatible: true, name: "Notes", publisher: "Example", summary: "Plain notes", version: "1.0.0" },
+  ],
+  rejected: [],
+  sourceErrors: [],
+  fromCache: false,
+};
+
+export function localArmory(o: LocalOptions = {}): ArmoryApi & { calls: string[] } {
+  const calls: string[] = [];
+  const catalog = o.catalog ?? sample;
+  let installed: InstalledApp[] = o.installed ?? [{ id: "armory", version: "1.0.0", state: "installed", channel: "stable", name: "Armory", manager: true, channels: ["stable"] }];
+  let os: OsUpdateInfo = o.os ?? { current: "0.8.18", available: null, installing: false, busy: [], running: [], channel: "stable", channels: ["stable", "prerelease"] };
+  let repos: LocalRepo[] = [];
+  const progress = new Set<(p: ArmoryProgress) => void>();
+  const changed = new Set<() => void>();
+  const osSubs = new Set<(i: OsUpdateInfo) => void>();
+  const wait = () => new Promise((r) => setTimeout(r, o.stepMs ?? 300));
+  const steps = async (id: string, op: ArmoryProgress["op"], names: string[]) => {
+    for (const stage of names) {
+      for (const f of progress) f({ id, op, stage, ...(stage === "download" ? { bytes: 1, total: 2, percent: 50 } : {}) });
+      await wait();
+    }
+  };
+  const tell = () => changed.forEach((f) => f());
+  const find = (id: string) => installed.find((a) => a.id === id);
+  return {
+    calls,
+    listApps: async () => (calls.push("list"), installed.map((a) => ({ ...a }))),
+    catalog: async () => (calls.push("catalog"), catalog),
+    install: async (id) => {
+      calls.push(`install ${id}`);
+      const e = catalog.apps.find((a) => a.id === id);
+      if (!e) throw new Error(`app '${id}' is not in any catalog`);
+      await steps(id, "install", ["download", "verify", "unpack", "place"]);
+      installed = [...installed, { id, version: e.version ?? "1.0.0", state: "installed", channel: "stable", name: e.name ?? id }];
+      tell();
+    },
+    update: async (id) => {
+      calls.push(`update ${id}`);
+      await steps(id, "update", ["download", "verify", "switch"]);
+      installed = installed.map((a) => (a.id === id && a.available ? { ...a, previous: a.version, version: a.available, available: null } : a));
+      tell();
+      return undefined;
+    },
+    updateLater: async (id) => void calls.push(`later ${id}`),
+    rollback: async (id) => {
+      calls.push(`rollback ${id}`);
+      installed = installed.map((a) => (a.id === id && a.previous ? { ...a, version: a.previous, previous: null } : a));
+      tell();
+    },
+    remove: async (id) => {
+      calls.push(`remove ${id}`);
+      if (!find(id)) throw new Error(`app '${id}' is not installed`);
+      installed = installed.filter((a) => a.id !== id);
+      tell();
+    },
+    setChannel: async (id, channel) => {
+      calls.push(`channel ${id} ${channel}`);
+      installed = installed.map((a) => (a.id === id ? { ...a, channel } : a));
+    },
+    installFromFolder: async (req) => {
+      calls.push(`folder ${req.path ?? (req.file ? "<file picker>" : "<folder picker>")}`);
+      if (!req.path) return { cancelled: true };
+      if (!req.allowUnsigned) return { confirm: "unsigned", message: "unsigned local app: install it only if you built it", path: req.path };
+      installed = [...installed, { id: "local-app", version: "0.1.0", state: "installed", channel: "local", local: { path: req.path, signing: "unsigned" } }];
+      tell();
+      return { ok: true, id: "local-app", version: "0.1.0", signing: "unsigned" };
+    },
+    localRepos: async () => repos,
+    addLocalRepo: async (name) => void (repos = [...repos, { name, path: `local-repos/${name}`, registered: false }]),
+    renameLocalRepo: async (name, newName) => void (repos = repos.map((r) => (r.name === name ? { ...r, name: newName } : r))),
+    removeLocalRepo: async (name) => void (repos = repos.filter((r) => r.name !== name)),
+    linkLocalRepo: async (name, path) => void (repos = [...repos, { name, path: path ?? "picked", registered: false, linked: true }]),
+    osUpdateState: async () => os,
+    osUpdateCheck: async () => (calls.push("os check"), os),
+    osUpdateSetChannel: async (channel) => {
+      calls.push(`os channel ${channel}`);
+      os = { ...os, channel };
+      osSubs.forEach((f) => f(os));
+      return os;
+    },
+    osUpdateInstall: async () => {
+      calls.push("os install");
+      throw new Error("a plain browser cannot update BattalionOS");
+    },
+    open: async (id) => void calls.push(`open ${id}`),
+    onProgress: (cb) => (progress.add(cb), () => void progress.delete(cb)),
+    onChanged: (cb) => (changed.add(cb), () => void changed.delete(cb)),
+    onOsUpdate: (cb) => (osSubs.add(cb), () => void osSubs.delete(cb)),
+  };
+}

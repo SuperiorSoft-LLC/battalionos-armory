@@ -1,0 +1,42 @@
+// SPDX-License-Identifier: MPL-2.0
+// The shapes the OS answers (docs/commands.md: os_list_apps, os_catalog, os_install_from_folder, ...), as the Armory reads them.
+export type AppStateName = "absent" | "downloading" | "verifying" | "installed" | "initialising" | "stopped" | "starting" | "running" | "stopping" | "updating" | "failed" | "removing";
+export type Signing = "trusted" | "ownKey" | "unsigned";
+export interface InstalledApp {
+  id: string;
+  version: string;
+  state: AppStateName;
+  channel: string;
+  name?: string | null;
+  /** A data URL of the manifest icon. */
+  icon?: string | null;
+  /** The newer version the last feed read offered. */
+  available?: string | null;
+  /** The version a rollback goes back to. */
+  previous?: string | null;
+  badge?: string | null;
+  /** "Later" was chosen for this version; it applies by itself at the next start or idle moment. */
+  pendingUpdate?: string | null;
+  /** The channels the app's catalog entry lists (empty when unknown). */
+  channels?: string[];
+  /** The version the app's channel offers; null when the channel has no build yet. */
+  channelVersion?: string | null;
+  /** Installed from a folder on this machine ("Local"). */
+  local?: { path: string; signing: Signing } | null;
+  /** A personal app (an agent built it for this person; private, never published). */
+  personal?: { agent: string; repo: string } | null;
+  /** The app holds `armory.manage` (this Armory). */
+  manager?: boolean;
+}
+export type FolderResult =
+  | { ok: true; id: string; version: string; from?: string | null; signing: Signing }
+  | { cancelled: true }
+  | { confirm: "unsigned" | "replacesCatalog"; message: string; path: string };
+export interface FolderRequest { path?: string; file?: boolean; allowUnsigned?: boolean; replaceCatalog?: boolean }
+export interface NotReady { notReady: true; version: string; reason: string; etaMs?: number | null }
+export interface CatalogEntry { id: string; source: string; compatible: boolean; name?: string | null; publisher?: string | null; summary?: string | null; icon?: string | null; version?: string | null; unavailable?: string | null; fromLocalRepo?: boolean; label?: string | null }
+export interface LocalRepo { name: string; path: string; registered: boolean; linked?: boolean }
+export interface Catalog { apps: CatalogEntry[]; rejected: unknown[]; sourceErrors: string[]; fromCache: boolean }
+export type ArmoryOp = "install" | "update" | "rollback" | "remove";
+/** `os_armory_progress`: bytes, total and percent only while the stage is `download`. */
+export interface ArmoryProgress { id: string; op: ArmoryOp; stage: string; bytes?: number | null; total?: number | null; percent?: number | null; reason?: string | null; etaMs?: number | null }
