@@ -35,13 +35,16 @@ function scryptParams(opslimit, memlimit) {
 }
 
 /**
- * The secret key of a minisign `.key` file's TEXT (both lines, or only the base64 line), decrypted with `password` when the
+ * The secret key of a minisign `.key` file's TEXT (both lines, only the base64 line, or the whole text base64 as the Tauri
+ * signer writes it), decrypted with `password` when the
  * key has one (`minisign -G`; `minisign -G -W` makes one without). Refuses a wrong password (the key does not match itself).
  */
 export function parseSecretKey(text, password = "") {
   const line = text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith("untrusted comment:"))[0];
   if (!line) throw new Error("no minisign secret key in the text");
   const b = Buffer.from(line, "base64");
+  // The Tauri signer's key file (the OS updater key: BOS_UPDATER_PRIVATE_KEY in CI) is the whole minisign .key text, base64.
+  if (b.subarray(0, 18).toString("latin1") === "untrusted comment:") return parseSecretKey(b.toString("utf8"), password);
   if (b.length !== 158 || b.subarray(0, 2).toString() !== "Ed") throw new Error("not a minisign Ed25519 secret key");
   const kdf = b.subarray(2, 4).toString("latin1");
   const salt = b.subarray(6, 38);
@@ -49,7 +52,7 @@ export function parseSecretKey(text, password = "") {
   const mem = b.readBigUInt64LE(46);
   let enc = Buffer.from(b.subarray(54, 158)); // keynum(8) sk(64) checksum(32)
   if (kdf === "Sc") {
-    if (!password) throw new Error("this key has a password: set BOS_APP_SIGNING_KEY_PASSWORD");
+    // An empty password is tried too: the Tauri signer encrypts a key made without one with the empty password.
     const { N, r, p } = scryptParams(ops, mem);
     const stream = scryptSync(Buffer.from(password, "utf8"), salt, 104, { N, r, p, maxmem: 128 * N * r * p + 64 * 1024 * 1024 });
     enc = Buffer.from(enc.map((x, i) => x ^ stream[i]));
@@ -59,7 +62,9 @@ export function parseSecretKey(text, password = "") {
   const keyId = enc.subarray(0, 8);
   const sk = enc.subarray(8, 72);
   const seed = sk.subarray(0, 32);
-  if (!publicOf(seed).equals(sk.subarray(32, 64))) throw new Error("the key does not open: wrong BOS_APP_SIGNING_KEY_PASSWORD?");
+  if (!publicOf(seed).equals(sk.subarray(32, 64))) {
+    throw new Error(password ? "the key does not open: wrong BOS_APP_SIGNING_KEY_PASSWORD?" : "this key has a password: set BOS_APP_SIGNING_KEY_PASSWORD");
+  }
   return { keyId: Buffer.from(keyId), seed: Buffer.from(seed), publicKey: Buffer.from(sk.subarray(32, 64)) };
 }
 

@@ -34,7 +34,7 @@ function keyText(k: ReturnType<typeof throwawayKey>, password?: string): string 
   const mem = 16n * 1024n * 1024n;
   const body = Buffer.concat([k.keyId, k.seed, k.publicKey, Buffer.alloc(32)]);
   let enc = body;
-  if (password) {
+  if (password !== undefined) {
     // ops < mem/32: p = 1, N from ops (libsodium's pickparams).
     const maxN = ops / 32n;
     let n = 1n;
@@ -44,7 +44,7 @@ function keyText(k: ReturnType<typeof throwawayKey>, password?: string): string 
   }
   const head = Buffer.alloc(54);
   head.write("Ed", 0);
-  head.write(password ? "Sc" : "\0\0", 2, "latin1");
+  head.write(password !== undefined ? "Sc" : "\0\0", 2, "latin1");
   head.write("B2", 4);
   salt.copy(head, 6);
   head.writeBigUInt64LE(ops, 38);
@@ -89,6 +89,14 @@ describe("package.mjs", () => {
       expect(r.feed.platforms["windows-x86_64"]!.url).toBe(`https://example.org/rel/armory-${VERSION}-windows-x86_64.bosapp`);
       check(r.feed.platforms["windows-x86_64"]!.signature, readFileSync(join(d, "out", `armory-${VERSION}-windows-x86_64.bosapp`)), pubLine);
     }
+  });
+  it("reads the key as the Tauri signer writes it (the whole .key text, base64): the OS updater key's form", () => {
+    const k = throwawayKey();
+    const wrapped = Buffer.from(keyText(k, "pw")).toString("base64");
+    expect(parseSecretKey(wrapped, "pw").publicKey).toEqual(k.publicKey);
+    expect(parseSecretKey(wrapped + "\n", "pw").keyId).toEqual(k.keyId);
+    // A key the Tauri signer made without a password is encrypted with the empty one: it opens with none given.
+    expect(parseSecretKey(Buffer.from(keyText(k, "")).toString("base64")).seed).toEqual(k.seed);
   });
   it("refuses a wrong or missing password, and a missing build", () => {
     const k = throwawayKey();
