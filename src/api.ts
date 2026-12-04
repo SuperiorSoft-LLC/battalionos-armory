@@ -7,6 +7,16 @@ import { connect, frameTransport, type Transport } from "@battalionos/app-api";
 import type { ArmoryProgress, Catalog, FolderRequest, FolderResult, InstalledApp, LocalRepo, NotReady } from "./types";
 import type { OsUpdateInfo } from "./osUpdate";
 
+/** SOURCES-LIVE-1: what the OS says changed in where apps come from (`os_sources_changed`). */
+export interface SourcesChange {
+  /** `settings`, `local`, `remote`, `updates`. */
+  what: string[];
+  /** A catalog url, `local:<repo name>` or `os.json`. */
+  sources: string[];
+  /** Installed apps now offered a newer version. */
+  updates: { id: string; installed: string; available: string }[];
+}
+
 export interface ArmoryApi {
   listApps(): Promise<InstalledApp[]>;
   catalog(): Promise<Catalog>;
@@ -36,8 +46,10 @@ export interface ArmoryApi {
   /** An app was installed, updated, rolled back or removed (by this page, the OS, or an agent). */
   onChanged(cb: () => void): () => void;
   onOsUpdate(cb: (i: OsUpdateInfo) => void): () => void;
-  /** SVC-APP-2: the apps a catalog lists may have changed (a local repo was added, linked, renamed or removed, from any window). An OS from before it never says so. */
-  onCatalogChanged?(cb: () => void): () => void;
+  /** SOURCES-LIVE-1: where apps come from changed, however it changed (a local repo or linked folder written, os.json edited, a
+   *  remote catalog or an installed app's feed updated): the OS noticed it by itself and tells every app page the same generic
+   *  `os_sources_changed` (`{what, sources, updates}`). An OS from before it never says so. */
+  onSourcesChanged?(cb: (change: SourcesChange) => void): () => void;
 }
 
 export const errText = (e: unknown): string => (typeof e === "string" ? e : e instanceof Error ? e.message : JSON.stringify(e));
@@ -89,7 +101,7 @@ export function armoryOver(t: Transport, pick: { folder(title: string): Promise<
     onProgress: (cb) => on("os_armory_progress", (m) => cb(strip(m) as unknown as ArmoryProgress)),
     onChanged: (cb) => on("os_armory_changed", () => cb()),
     onOsUpdate: (cb) => on("os_armory_os_update", (m) => cb(strip(m) as unknown as OsUpdateInfo)),
-    onCatalogChanged: (cb) => on("os_armory_catalog_changed", () => cb()),
+    onSourcesChanged: (cb) => on("os_sources_changed", (m) => cb(strip(m) as unknown as SourcesChange)),
   };
 }
 
