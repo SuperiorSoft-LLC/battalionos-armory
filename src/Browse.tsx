@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: MPL-2.0
+// ARMORY-UI-1: Browse, drawn as a store (desktop width). A big search bar, the source filter, a featured banner with the top picks
+// beside it, then a row of cards per category (per source when the catalog names no category). A search shows the matching
+// apps as wide cards instead. Its phone sibling is Browse.phone.tsx; the state is the same (catalogView.ts).
+import type { ReactNode } from "react";
+import { browseView } from "./catalogView";
+import { HeroCard, ShelfCard, WideCard } from "./AppCard";
+import { browseState, SearchBar, SourceFilter, type BrowseProps } from "./browseParts";
+
+/** One horizontal row of cards with its title and how many apps it holds. */
+export function ShelfRow({ title, ids, children }: { title: string; ids: string[]; children: (id: string) => ReactNode }) {
+  return (
+    <section aria-label={title} className="flex min-w-0 flex-col gap-3">
+      <h3 className="flex items-baseline gap-2 text-base font-semibold">
+        {title}
+        <span className="text-xs font-normal text-muted-foreground">{ids.length}</span>
+      </h3>
+      <div className="-mx-1 flex snap-x gap-3 overflow-x-auto px-1 pb-2">{ids.map(children)}</div>
+    </section>
+  );
+}
+
+export function Browse(p: BrowseProps) {
+  const { m, a, filter, setFilter, details } = p;
+  const v = browseView(m, filter);
+  const state = browseState({ m, a, filter, setFilter, empty: v.results ? v.results.length === 0 : v.total === 0 });
+  const picks = v.featured.filter((id) => id !== v.hero).slice(0, 3);
+  return (
+    <div data-browse className="mx-auto flex w-full max-w-6xl flex-col gap-5">
+      <div className="flex flex-col gap-3">
+        <SearchBar filter={filter} setFilter={setFilter} large />
+        <SourceFilter m={m} filter={filter} setFilter={setFilter} />
+      </div>
+      {state ??
+        (v.results ? (
+          <section aria-label="Search results" className="flex flex-col gap-3">
+            <h3 className="text-sm text-muted-foreground">
+              {v.results.length} {v.results.length === 1 ? "app" : "apps"} found
+            </h3>
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(18rem,1fr))] gap-3">
+              {v.results.map((id) => (
+                <WideCard key={id} m={m} id={id} a={a} details={details} />
+              ))}
+            </div>
+          </section>
+        ) : (
+          <>
+            {v.hero && (
+              <div className={`grid gap-4 ${picks.length ? "lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" : ""}`}>
+                <HeroCard m={m} id={v.hero} a={a} details={details} />
+                {picks.length > 0 && (
+                  <section aria-label="Top picks" className="flex min-w-0 flex-col gap-2">
+                    <h3 className="text-base font-semibold">Top picks</h3>
+                    {picks.map((id) => (
+                      <WideCard key={id} m={m} id={id} a={a} details={details} />
+                    ))}
+                  </section>
+                )}
+              </div>
+            )}
+            {v.shelves.map((s) => (
+              <ShelfRow key={s.key} title={s.title} ids={s.ids}>
+                {(id) => <ShelfCard key={id} m={m} id={id} a={a} details={details} />}
+              </ShelfRow>
+            ))}
+          </>
+        ))}
+    </div>
+  );
+}

@@ -34,7 +34,39 @@ export type FolderResult =
   | { confirm: "unsigned" | "replacesCatalog"; message: string; path: string };
 export interface FolderRequest { path?: string; file?: boolean; allowUnsigned?: boolean; replaceCatalog?: boolean }
 export interface NotReady { notReady: true; version: string; reason: string; etaMs?: number | null }
-export interface CatalogEntry { id: string; source: string; compatible: boolean; name?: string | null; publisher?: string | null; summary?: string | null; icon?: string | null; version?: string | null; unavailable?: string | null; fromLocalRepo?: boolean; label?: string | null }
+export interface CatalogEntry {
+  id: string;
+  source: string;
+  compatible: boolean;
+  name?: string | null;
+  publisher?: string | null;
+  summary?: string | null;
+  icon?: string | null;
+  version?: string | null;
+  unavailable?: string | null;
+  fromLocalRepo?: boolean;
+  label?: string | null;
+  /** PCREPO-4: offered by a paired PC ("Your PC"). */
+  fromPc?: boolean;
+  // ARMORY-UI-1: what the store page shows when the OS passes it on. All optional: an OS that sends only the fields above still
+  // draws every page (rows fall back to the source, the detail page leaves out what it does not know).
+  /** The store row it sits in ("Productivity", "Developer", ...). */
+  category?: string | null;
+  /** A longer text than `summary` for the detail page. */
+  description?: string | null;
+  /** Screenshot urls (https or data urls). */
+  screenshots?: string[] | null;
+  /** The permissions the catalog lists (`files.read`, ...). */
+  permissions?: string[] | null;
+  license?: string | null;
+  homepage?: string | null;
+  /** The channel names the catalog lists. */
+  channels?: string[] | null;
+  /** The offered package's size in bytes. */
+  size?: number | null;
+  /** The offered version's release notes. */
+  notes?: string | null;
+}
 export interface LocalRepo { name: string; path: string; registered: boolean; linked?: boolean }
 export interface Catalog { apps: CatalogEntry[]; rejected: unknown[]; sourceErrors: string[]; fromCache: boolean }
 export type ArmoryOp = "install" | "update" | "rollback" | "remove";
