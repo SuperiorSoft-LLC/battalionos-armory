@@ -19,6 +19,8 @@ import { AppDetail } from "./AppDetail";
 import { AppDetailPhone } from "./AppDetail.phone";
 import { useLayout } from "./layout";
 import { ChannelPicker, OpError, Progress, StateChip, useFolderInstall, VERB, type ArmoryActions, type FolderActions } from "./parts";
+import { plainUpdateShown } from "./compat";
+import { LocalUpdateButton, NeedsChip, TrustConfirm } from "./compatParts";
 
 // Moved to parts.tsx by ARMORY-UI-1; still exported from here for whoever imported them from the Armory.
 export { ChannelPicker, type ArmoryActions, type FolderActions };
@@ -132,11 +134,13 @@ function InstalledRow({ m, id, a, details }: { m: Model; id: string; a: ArmoryAc
           {inst?.local && <Chip tone="neutral">Local</Chip>}
           {/* A plain "Installed" chip says no more than Open does; running, the update badge, progress and failure still show. */}
           {!(v.kind === "installed" && !v.running && !newer && !pendingOf(m, id) && !op) && <StateChip m={m} id={id} />}
-          {!busy && newer && (
+          {!busy && <NeedsChip m={m} id={id} />}
+          {!busy && plainUpdateShown(m, id, newer) && (
             <Button size="xs" onClick={() => a.update(id)} aria-label={`Update ${name}`}>
               Update
             </Button>
           )}
+          <LocalUpdateButton m={m} id={id} a={a} />
           {v.kind === "installed" && !busy && (
             <Button size="xs" variant="outline" onClick={() => a.open(id)} aria-label={`Open ${name}`}>
               Open
@@ -151,6 +155,7 @@ function InstalledRow({ m, id, a, details }: { m: Model; id: string; a: ArmoryAc
       </div>
       {busy && <Progress m={m} id={id} fallback={op?.kind === "working" ? VERB[op.op] : "Working"} />}
       <OpError m={m} id={id} a={a} />
+      <TrustConfirm m={m} id={id} a={a} />
       {confirm && !busy && (
         <ConfirmBlock
           label={`Remove ${name}`}
@@ -178,7 +183,8 @@ export function Armory({ m, a, osRow, repos, folder }: { m: Model; a: ArmoryActi
   const installed = desktopIds(m);
   // ARMORY-OSROW-1: the count is the rows the tab shows, so the BattalionOS row counts when it is there.
   const installedCount = installed.length + (osRow?.info ? 1 : 0);
-  const updates = installed.filter((id) => availableOf(m, id)).length;
+  // APP-COMPAT-1: a compatible local build counts as an update too.
+  const updates = installed.filter((id) => availableOf(m, id) || (m.catalog?.localBuilds?.[id] ?? []).some((b) => b.newer && b.compat?.status !== "needs")).length;
   const BrowseView = phone ? BrowsePhone : Browse;
   const Detail = phone ? AppDetailPhone : AppDetail;
 

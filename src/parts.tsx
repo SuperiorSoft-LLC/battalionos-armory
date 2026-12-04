@@ -24,6 +24,12 @@ export interface ArmoryActions {
   remove(id: string): void;
   /** Clears a failed action's error. */
   dismiss(id: string): void;
+  /** APP-COMPAT-1 "Update x (local build: <repo>)"; `fingerprint` = the person trusted that repo's key (the one-time confirm). */
+  updateLocal?(id: string, source: string, fingerprint?: string): void;
+  /** APP-COMPAT-1: the trust question was declined. */
+  cancelTrust?(id: string): void;
+  /** APP-COMPAT-1 "Back to release". */
+  backToRelease?(id: string): void;
   open(id: string): void;
   reload(): void;
 }
@@ -38,7 +44,7 @@ export function StateChip({ m, id }: { m: Model; id: string }) {
   if (v.kind === "installed") return <Chip tone={availableOf(m, id) ? "amber" : "green"}>{availableOf(m, id) ? `Update ${availableOf(m, id)}` : v.running ? "Running" : "Installed"}</Chip>;
   if (v.kind === "installing") return <Chip tone="blue">{v.stage}…</Chip>;
   if (v.kind === "failed") return <Chip tone="red">Failed</Chip>;
-  if (v.kind === "incompatible") return <Chip tone="neutral">Not compatible</Chip>;
+  if (v.kind === "incompatible") return <Chip tone="neutral">{v.needs ?? "Not compatible"}</Chip>;
   if (v.kind === "unavailable") return <Chip tone="neutral">Not available</Chip>;
   return null;
 }

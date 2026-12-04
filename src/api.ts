@@ -4,7 +4,7 @@
 // own commands. Folders and files are picked with the OS's pickers (`os_pick_folder` / `os_pick_file`, `files.user`). The OS
 // tells this page about progress, changed apps and its own update as `os_armory_*` events.
 import { connect, frameTransport, type Transport } from "@battalionos/app-api";
-import type { ArmoryProgress, Catalog, FolderRequest, FolderResult, InstalledApp, LocalRepo, NotReady } from "./types";
+import type { ArmoryProgress, Catalog, FolderRequest, FolderResult, InstalledApp, LocalRepo, NotReady, TrustAsk } from "./types";
 import type { OsUpdateInfo } from "./osUpdate";
 
 /** SOURCES-LIVE-1: what the OS says changed in where apps come from (`os_sources_changed`). */
@@ -24,6 +24,11 @@ export interface ArmoryApi {
   /** `now` = "Update now" (the app checkpoints at once). A running app that did not get ready in time answers NotReady. */
   update(id: string, now?: boolean): Promise<NotReady | undefined>;
   updateLater(id: string): Promise<void>;
+  /** APP-COMPAT-1 "Update x (local build: <repo>)". The first build from a repo under another key answers the trust question
+   *  (nothing changed); called again with its `fingerprint`, the repo is trusted from then on. */
+  updateLocal?(id: string, source: string, fingerprint?: string): Promise<TrustAsk | NotReady | undefined>;
+  /** APP-COMPAT-1 "Back to release": the release the local build replaced, data kept. */
+  backToRelease?(id: string): Promise<NotReady | undefined>;
   rollback(id: string): Promise<void>;
   remove(id: string): Promise<void>;
   setChannel(id: string, channel: string): Promise<void>;
@@ -77,6 +82,15 @@ export function armoryOver(t: Transport, pick: { folder(title: string): Promise<
       return r && r.notReady ? (r as unknown as NotReady) : undefined;
     },
     updateLater: async (app) => void (await call("os_armory_update_later", { app })),
+    updateLocal: async (app, source, fingerprint) => {
+      const r = await call<Record<string, unknown> | null>("os_armory_update_local", { app, source, ...(fingerprint ? { fingerprint } : {}) });
+      if (r && r.confirm === "trustsSource") return { source: String(r.source), fingerprint: String(r.fingerprint), keeps: (r.keeps as string[]) ?? [], message: String(r.message ?? "") };
+      return r && r.notReady ? (r as unknown as NotReady) : undefined;
+    },
+    backToRelease: async (app) => {
+      const r = await call<Record<string, unknown> | null>("os_armory_back_to_release", { app });
+      return r && r.notReady ? (r as unknown as NotReady) : undefined;
+    },
     rollback: async (app) => void (await call("os_armory_rollback", { app })),
     remove: async (app) => void (await call("os_armory_remove", { app })),
     setChannel: async (app, channel) => void (await call("os_armory_set_channel", { app, channel })),

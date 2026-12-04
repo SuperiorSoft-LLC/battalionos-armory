@@ -11,6 +11,8 @@ import { permissionText, sizeText, sourceOf, trustText, type SourceInfo } from "
 import { appView, availableOf, channelNoteOf, channelsOf, channelText, labelOf, previousOf, type AppView, type Model } from "./store";
 import type { CatalogEntry } from "./types";
 import { AppTile, ChannelPicker, OpError, Progress, SourceBadge, StateChip, useFolderInstall, VERB, type ArmoryActions, type FolderActions } from "./parts";
+import { isLegacy, NO_COMPAT_INFO, originText, plainUpdateShown } from "./compat";
+import { BackToReleaseButton, LocalUpdateButton, NeedsChip, TrustConfirm } from "./compatParts";
 
 export interface DetailProps { m: Model; id: string; a: ArmoryActions; back: () => void; folder?: FolderActions }
 
@@ -57,13 +59,15 @@ export function PrimaryActions({ d, wide }: { d: Detail; wide?: boolean }) {
           Open
         </Button>
       )}
-      {v.kind === "installed" && !busy && newer && !note && (
+      {v.kind === "installed" && !busy && newer && !note && plainUpdateShown(d.m, id, newer) && (
         <Button size="lg" className={big} onClick={() => a.update(id)}>
           Update to {newer}
         </Button>
       )}
+      <LocalUpdateButton m={d.m} id={id} a={a} size="lg" />
+      {v.kind === "installed" && !busy && <NeedsChip m={d.m} id={id} />}
       {v.kind === "unavailable" && <span className="text-sm text-muted-foreground">{v.reason}</span>}
-      {v.kind === "incompatible" && <span className="text-sm text-muted-foreground">This app needs a different BattalionOS version.</span>}
+      {v.kind === "incompatible" && <span className="text-sm text-muted-foreground">{v.needs ?? "This app needs a different BattalionOS version."}</span>}
     </div>
   );
 }
@@ -76,6 +80,7 @@ export function DetailStatus({ d }: { d: Detail }) {
       {busy && <Progress m={m} id={id} fallback={op?.kind === "working" ? VERB[op.op] : v.kind === "installing" ? v.stage : "Working"} />}
       {v.kind === "failed" && !op && <RefusalBanner text={`Install failed: ${v.error}`} onDismiss={() => a.dismiss(id)} />}
       <OpError m={m} id={id} a={a} />
+      <TrustConfirm m={m} id={id} a={a} />
       {reinstall.view}
       {confirm && !busy && (
         <ConfirmBlock
@@ -212,6 +217,9 @@ export function Trust({ d }: { d: Detail }) {
         {trustText(source ?? { key: "", kind: "web", label: "", short: "" }, local?.signing)}
       </p>
       {local && <span className="truncate font-mono text-xs text-muted-foreground" title={local.path}>From {local.path}</span>}
+      {/* APP-COMPAT-1: where the installed version came from, and an app that declares no compatibility (legacy). */}
+      {originText(d.m, id) && <span className="text-xs text-muted-foreground" data-origin={id}>Installed from {originText(d.m, id)}</span>}
+      {isLegacy(inst?.compat ?? d.entry?.compat) && <span className="text-xs text-muted-foreground/70" data-no-compat-info={id}>{NO_COMPAT_INFO}</span>}
       <span className="font-mono text-xs text-muted-foreground">{id}</span>
     </Section>
   );
@@ -225,6 +233,7 @@ export function Manage({ d }: { d: Detail }) {
     <Section title="Manage">
       {v.kind === "installed" && channels.length > 0 && <ChannelPicker id={id} channels={channels} channel={channel} note={note} disabled={busy} onPick={(c) => a.setChannel(id, c)} />}
       <div className="flex flex-wrap gap-2">
+        <BackToReleaseButton m={d.m} id={id} a={a} />
         {v.kind === "installed" && !busy && prev && (
           <Button size="sm" variant="outline" onClick={() => a.rollback(id)}>
             Roll back to {prev}

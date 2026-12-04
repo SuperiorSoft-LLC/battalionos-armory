@@ -1,7 +1,7 @@
 {
   "name": "battalionos-armory",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.2.0",
   "type": "module",
   "license": "MPL-2.0",
   "description": "Armory: the BattalionOS app that finds, installs, updates and removes apps and updates BattalionOS itself. Preinstalled with the OS.",

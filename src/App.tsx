@@ -58,6 +58,32 @@ export function App({ api }: { api: ArmoryApi }) {
     },
     [api, loadCatalog],
   );
+  // APP-COMPAT-1: "Update x (local build: <repo>)". The first build from a repo under another key answers the trust question:
+  // it is kept in the model (the confirm shows it) and nothing changed; the confirm calls again with the fingerprint.
+  const updateLocal = useCallback(
+    (id: string, source: string, fingerprint?: string) => {
+      if (!api.updateLocal) return;
+      void runAppOp(
+        {
+          run: async (i) => {
+            const r = await api.updateLocal!(i, source, fingerprint);
+            if (r && "fingerprint" in r) dispatch({ type: "trust-asked", id: i, ask: r });
+            else return r;
+          },
+          listApps: () => api.listApps(),
+        },
+        dispatch,
+        id,
+        "update",
+        errText,
+      ).then((ok) => ok && void loadCatalog());
+    },
+    [api, loadCatalog],
+  );
+  const backToRelease = useCallback(
+    (id: string) => api.backToRelease && void runAppOp({ run: (i) => api.backToRelease!(i), listApps: () => api.listApps() }, dispatch, id, "update", errText).then((ok) => ok && void loadCatalog()),
+    [api, loadCatalog],
+  );
   const updateNow = useCallback((id: string) => void runAppOp({ run: (i) => api.update(i, true), listApps: () => api.listApps() }, dispatch, id, "update", errText).then((ok) => ok && void loadCatalog()), [api, loadCatalog]);
   const later = useCallback(
     (id: string) =>
@@ -109,6 +135,9 @@ export function App({ api }: { api: ArmoryApi }) {
           setChannel,
           remove: (id) => op(id, "remove"),
           dismiss: (id) => dispatch({ type: "op-dismissed", id }),
+          updateLocal,
+          cancelTrust: (id) => dispatch({ type: "trust-cleared", id }),
+          backToRelease,
           open: (id) => void api.open(id).catch((e) => setError(`Could not open ${id}: ${errText(e)}`)),
           reload: () => void loadCatalog(),
         }}

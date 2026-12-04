@@ -18,6 +18,9 @@ describe("app.json", () => {
     expect(app.ui.window.minWidth).toBeLessThanOrEqual(app.ui.window.width);
     expect(app.icon).toBe("icon.svg");
   });
+  it("declares the OS APIs it was built against (APP-COMPAT-1)", () => {
+    expect(app.requires.map((r: { api: string }) => r.api).sort()).toEqual(["bos.armory", "bos.files", "bos.page"]);
+  });
   it("keeps package.json at the app's version", () => {
     expect(pkg.version).toBe(app.version);
   });

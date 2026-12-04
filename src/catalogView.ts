@@ -151,7 +151,7 @@ export function cardAction(m: Model, id: string): CardAction {
     const newer = availableOf(m, id);
     return newer ? { kind: "update", version: newer } : { kind: "open" };
   }
-  if (v.kind === "incompatible") return { kind: "none", text: "Not compatible" };
+  if (v.kind === "incompatible") return { kind: "none", text: v.needs ?? "Not compatible" };
   if (v.kind === "unavailable") return { kind: "none", text: "Not available" };
   return { kind: "get" };
 }
