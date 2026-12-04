@@ -39,6 +39,15 @@ export function App({ api }: { api: ArmoryApi }) {
     void api.osUpdateState().then(setOsInfo, () => {});
     void api.osUpdateCheck().then(setOsInfo, () => {});
     const offs = [api.onChanged(() => void loadInstalled()), api.onProgress((p) => dispatch({ type: "progress", p })), api.onOsUpdate(setOsInfo)];
+    // SVC-APP-2 (gap 6): Browse follows the catalog. The OS says when a local repo changed (from any window: the shell, an agent),
+    // and a page that comes back into view reads it again (a folder linked by a script while the Armory was hidden).
+    if (api.onCatalogChanged) offs.push(api.onCatalogChanged(() => void loadCatalog()));
+    const doc = (globalThis as { document?: Document }).document;
+    if (doc) {
+      const seen = () => doc.visibilityState === "visible" && void loadCatalog();
+      doc.addEventListener("visibilitychange", seen);
+      offs.push(() => doc.removeEventListener("visibilitychange", seen));
+    }
     return () => offs.forEach((off) => off());
   }, [api, loadInstalled, loadCatalog]);
 

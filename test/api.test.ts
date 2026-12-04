@@ -81,11 +81,13 @@ describe("the Armory over the OS frame", () => {
     a.onProgress((p) => got.push(["progress", p]));
     a.onChanged(() => got.push(["changed"]));
     a.onOsUpdate((i) => got.push(["os", i.current]));
+    a.onCatalogChanged!(() => got.push(["catalog"]));
     f.emit({ bos: 1, event: "os_armory_progress", id: "files", op: "install", stage: "download", percent: 10 });
     f.emit({ bos: 1, event: "os_armory_changed", id: "files", state: "installed" });
     f.emit({ bos: 1, event: "os_armory_os_update", current: "0.8.18", available: null });
+    f.emit({ bos: 1, event: "os_armory_catalog_changed", reason: "local-repo-linked" });
     f.emit({ bos: 1, event: "os_fs_changed" });
-    expect(got).toEqual([["progress", { id: "files", op: "install", stage: "download", percent: 10 }], ["changed"], ["os", "0.8.18"]]);
+    expect(got).toEqual([["progress", { id: "files", op: "install", stage: "download", percent: 10 }], ["changed"], ["os", "0.8.18"], ["catalog"]]);
   });
   it("answers notReady when the running app did not get ready", async () => {
     const f = fake({ os_armory_update: { id: "x", notReady: true, version: "2.0.0", reason: "its work is done" } });
