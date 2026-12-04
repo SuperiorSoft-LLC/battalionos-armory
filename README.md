@@ -57,4 +57,4 @@ CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) only typechecks, tests
 updater key in the release job, the package in the OS installer (`bundled/`) and the Armory's catalog entry and feed:
 not wired yet.
 
-License: MPL-2.0 (the screens came from the BattalionOS shell, MPL-2.0). `vendor/` keeps its own Apache-2.0 headers.
+License: MPL-2.0 (`LICENSE`; LICENSE-2, owner decision 2026-12-04: BattalionOS and its apps are MPL-2.0). `vendor/` keeps its own Apache-2.0 headers (the licence of the copy it vendored).
