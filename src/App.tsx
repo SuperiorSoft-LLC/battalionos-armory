@@ -39,6 +39,15 @@ export function App({ api }: { api: ArmoryApi }) {
     void api.osUpdateState().then(setOsInfo, () => {});
     void api.osUpdateCheck().then(setOsInfo, () => {});
     const offs = [api.onChanged(() => void loadInstalled()), api.onProgress((p) => dispatch({ type: "progress", p })), api.onOsUpdate(setOsInfo)];
+    // SOURCES-LIVE-1: Browse and the update marks follow the sources. The OS notices any change by itself (a repo, os.json, a
+    // catalog, a feed) and tells every app page; a page that comes back into view reads them again too.
+    if (api.onSourcesChanged) offs.push(api.onSourcesChanged(() => void loadCatalog()));
+    const doc = (globalThis as { document?: Document }).document;
+    if (doc) {
+      const seen = () => doc.visibilityState === "visible" && void loadCatalog();
+      doc.addEventListener("visibilitychange", seen);
+      offs.push(() => doc.removeEventListener("visibilitychange", seen));
+    }
     return () => offs.forEach((off) => off());
   }, [api, loadInstalled, loadCatalog]);
 
@@ -47,6 +56,32 @@ export function App({ api }: { api: ArmoryApi }) {
       const run = { update: (i: string) => api.update(i), rollback: (i: string) => api.rollback(i), remove: (i: string) => api.remove(i), install: (i: string) => api.install(i) }[kind];
       void runAppOp({ run, listApps: () => api.listApps() }, dispatch, id, kind, errText).then((ok) => ok && void loadCatalog());
     },
+    [api, loadCatalog],
+  );
+  // APP-COMPAT-1: "Update x (local build: <repo>)". The first build from a repo under another key answers the trust question:
+  // it is kept in the model (the confirm shows it) and nothing changed; the confirm calls again with the fingerprint.
+  const updateLocal = useCallback(
+    (id: string, source: string, fingerprint?: string) => {
+      if (!api.updateLocal) return;
+      void runAppOp(
+        {
+          run: async (i) => {
+            const r = await api.updateLocal!(i, source, fingerprint);
+            if (r && "fingerprint" in r) dispatch({ type: "trust-asked", id: i, ask: r });
+            else return r;
+          },
+          listApps: () => api.listApps(),
+        },
+        dispatch,
+        id,
+        "update",
+        errText,
+      ).then((ok) => ok && void loadCatalog());
+    },
+    [api, loadCatalog],
+  );
+  const backToRelease = useCallback(
+    (id: string) => api.backToRelease && void runAppOp({ run: (i) => api.backToRelease!(i), listApps: () => api.listApps() }, dispatch, id, "update", errText).then((ok) => ok && void loadCatalog()),
     [api, loadCatalog],
   );
   const updateNow = useCallback((id: string) => void runAppOp({ run: (i) => api.update(i, true), listApps: () => api.listApps() }, dispatch, id, "update", errText).then((ok) => ok && void loadCatalog()), [api, loadCatalog]);
@@ -100,6 +135,9 @@ export function App({ api }: { api: ArmoryApi }) {
           setChannel,
           remove: (id) => op(id, "remove"),
           dismiss: (id) => dispatch({ type: "op-dismissed", id }),
+          updateLocal,
+          cancelTrust: (id) => dispatch({ type: "trust-cleared", id }),
+          backToRelease,
           open: (id) => void api.open(id).catch((e) => setError(`Could not open ${id}: ${errText(e)}`)),
           reload: () => void loadCatalog(),
         }}

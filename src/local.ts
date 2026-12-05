@@ -3,7 +3,7 @@
 // report progress, the BattalionOS row. Nothing here touches a disk or a network.
 import type { ArmoryApi } from "./api";
 import type { OsUpdateInfo } from "./osUpdate";
-import type { ArmoryProgress, Catalog, InstalledApp, LocalRepo } from "./types";
+import type { ArmoryProgress, Catalog, CatalogEntry, InstalledApp, LocalRepo } from "./types";
 
 export interface LocalOptions {
   catalog?: Catalog;
@@ -17,6 +17,35 @@ const sample: Catalog = {
   apps: [
     { id: "files", source: "local", compatible: true, name: "Files", publisher: "SuperiorSoft LLC", summary: "Browse and edit your files", version: "0.2.0" },
     { id: "notes", source: "local", compatible: true, name: "Notes", publisher: "Example", summary: "Plain notes", version: "1.0.0" },
+  ],
+  rejected: [],
+  sourceErrors: [],
+  fromCache: false,
+};
+
+// ARMORY-UI-1: the store page needs more than two apps to show its rows, so `pnpm dev` draws this made-up catalog: categories,
+// three kinds of source (a GitHub catalog, a local repo with no channels, a paired PC), pictures, permissions, sizes and notes.
+const tile = (letter: string, hue: number) =>
+  `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${hue} 75% 58%)"/><stop offset="1" stop-color="hsl(${(hue + 40) % 360} 70% 42%)"/></linearGradient></defs><rect width="64" height="64" rx="14" fill="url(#g)"/><text x="32" y="42" font-family="Segoe UI,sans-serif" font-size="28" font-weight="700" fill="white" text-anchor="middle">${letter}</text></svg>`)}`;
+const shot = (hue: number, title: string) =>
+  `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200"><rect width="320" height="200" fill="hsl(${hue} 30% 14%)"/><rect width="320" height="26" fill="hsl(${hue} 30% 20%)"/><rect x="10" y="38" width="80" height="150" rx="6" fill="hsl(${hue} 30% 20%)"/><rect x="102" y="38" width="208" height="20" rx="4" fill="hsl(${hue} 60% 55%)"/><rect x="102" y="68" width="180" height="10" rx="3" fill="hsl(${hue} 20% 40%)"/><rect x="102" y="86" width="196" height="10" rx="3" fill="hsl(${hue} 20% 40%)"/><rect x="102" y="104" width="150" height="10" rx="3" fill="hsl(${hue} 20% 40%)"/><text x="12" y="18" font-family="Segoe UI,sans-serif" font-size="12" fill="white">${title}</text></svg>`)}`;
+const GH = "https://raw.githubusercontent.com/example/demo-apps/main/catalog.json";
+const demo = (id: string, name: string, hue: number, category: string, summary: string, more: Partial<CatalogEntry> = {}): CatalogEntry => ({
+  id, name, summary, category, source: GH, compatible: true, publisher: "Demo Publisher", icon: tile(name[0]!, hue), version: "1.0.0", permissions: ["window"], size: 2_400_000, license: "MPL-2.0", channels: ["stable"], ...more,
+});
+export const DEMO_CATALOG: Catalog = {
+  apps: [
+    demo("demo-notes", "Notebook", 210, "Productivity", "Fast notes with folders and search", { description: "Write notes, file them in folders and find any of them in a keystroke. Everything stays on this device.", permissions: ["files.read", "files.write"], notes: "Folders can be renamed.\nSearch is faster on big notebooks.", screenshots: [shot(210, "All notes"), shot(250, "A folder"), shot(170, "Search")] }),
+    demo("demo-tasks", "Checklist", 140, "Productivity", "Daily to-dos that carry over", { version: "2.3.1" }),
+    demo("demo-cal", "Planner", 0, "Productivity", "Your week at a glance", { permissions: ["notifications", "window"] }),
+    demo("demo-term", "Shell Box", 260, "Developer", "A terminal for this device", { permissions: ["process.spawn", "window"], size: 8_900_000 }),
+    demo("demo-git", "Branches", 20, "Developer", "See your repos and their branches", { permissions: ["files.read", "process.spawn"] }),
+    demo("demo-api", "Request Lab", 300, "Developer", "Try HTTP APIs and keep the requests", { permissions: ["network"] }),
+    demo("demo-host", "Site Host", 180, "Services", "Put a site on a server you own", { permissions: ["network", "login.window"] }),
+    demo("demo-music", "Tuner", 330, "Media", "Play the music on this device", { permissions: ["files.read"], size: 14_000_000 }),
+    demo("demo-photos", "Gallery", 45, "Media", "Your photos, by day", { compatible: false }),
+    demo("demo-lab", "Sketch Pad", 100, "Developer", "An app an agent built on this machine", { source: "local:Experiments", fromLocalRepo: true, label: "Local, built on this machine", publisher: "You", channels: null, license: null }),
+    demo("demo-pc", "Desk Tools", 230, "Services", "Shared from your desktop PC", { source: "pc:Desk", fromPc: true, publisher: "SuperiorSoft LLC" }),
   ],
   rejected: [],
   sourceErrors: [],

@@ -2,7 +2,7 @@
   "manifest": 1,
   "id": "armory",
   "name": "Armory",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "publisher": "SuperiorSoft LLC",
   "license": "MPL-2.0",
   "icon": "icon.svg",
@@ -11,6 +11,11 @@
     "max": 1
   },
   "minOs": "0.1.0",
+  "requires": [
+    { "api": "bos.page", "version": "1.0.0" },
+    { "api": "bos.armory", "version": "1.0.0" },
+    { "api": "bos.files", "version": "1.0.0" }
+  ],
   "ui": {
     "entry": "ui/index.html",
     "window": {

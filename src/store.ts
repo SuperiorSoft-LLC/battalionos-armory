@@ -2,7 +2,7 @@
 // The Armory's state, pure so every app state, offline and failed install are tested without a window (ported from the OS shell's
 // store.ts: the Armory's part of it). One owner: the model; the views only read it through the selectors below. Nothing here names
 // an app.
-import type { AppStateName, ArmoryOp, ArmoryProgress, Catalog, InstalledApp, NotReady } from "./types";
+import type { AppStateName, ArmoryOp, ArmoryProgress, Catalog, InstalledApp, NotReady, TrustAsk } from "./types";
 
 export type InstallPhase = { kind: "installing" } | { kind: "failed"; error: string };
 /** An update, rollback or remove of this session: running, or failed with the text the Armory gave (Retry runs it again). */
@@ -20,9 +20,11 @@ export interface Model {
   ops: Record<string, OpPhase>;
   /** The last progress report per app while its action runs. */
   progress: Record<string, ArmoryProgress>;
+  /** APP-COMPAT-1: the one-time trust question of a local-build update, per app, until the person answers it. */
+  trustAsks: Record<string, TrustAsk>;
 }
 
-export const initial: Model = { loaded: false, installed: [], listError: null, catalog: null, catalogError: null, catalogLoading: false, installs: {}, ops: {}, progress: {} };
+export const initial: Model = { loaded: false, installed: [], listError: null, catalog: null, catalogError: null, catalogLoading: false, installs: {}, ops: {}, progress: {}, trustAsks: {} };
 
 export type Action =
   | { type: "installed-loaded"; apps: InstalledApp[] }
@@ -38,7 +40,9 @@ export type Action =
   | { type: "op-failed"; id: string; op: ArmoryOp; error: string }
   | { type: "op-dismissed"; id: string }
   | { type: "op-not-ready"; id: string; version: string; reason: string; etaMs: number | null }
-  | { type: "progress"; p: ArmoryProgress };
+  | { type: "progress"; p: ArmoryProgress }
+  | { type: "trust-asked"; id: string; ask: TrustAsk }
+  | { type: "trust-cleared"; id: string };
 
 const without = <T,>(r: Record<string, T>, id: string): Record<string, T> => {
   const { [id]: _gone, ...rest } = r;
@@ -74,13 +78,17 @@ export function reduce(m: Model, a: Action): Model {
       return { ...m, ops: { ...m.ops, [a.id]: { kind: "not-ready", op: "update", version: a.version, reason: a.reason, etaMs: a.etaMs } }, progress: without(m.progress, a.id) };
     case "progress":
       return { ...m, progress: { ...m.progress, [a.p.id]: a.p } };
+    case "trust-asked":
+      return { ...m, trustAsks: { ...(m.trustAsks ?? {}), [a.id]: a.ask } };
+    case "trust-cleared":
+      return { ...m, trustAsks: without(m.trustAsks ?? {}, a.id) };
   }
 }
 
 /** What one app is, for the Armory and the desktop. An install of this session (installing, failed) wins over the stored state. */
 export type AppView =
   | { kind: "available" }
-  | { kind: "incompatible" }
+  | { kind: "incompatible"; needs?: string }
   | { kind: "unavailable"; reason: string }
   | { kind: "installing"; stage: string }
   | { kind: "failed"; error: string }
@@ -131,6 +139,8 @@ export function appView(m: Model, id: string): AppView {
   if (phase?.kind === "installing") return { kind: "installing", stage: live ?? "Installing" };
   if (inst && inst.state !== "absent") return { kind: "installed", running: RUNNING.includes(inst.state), version: inst.version };
   const entry = m.catalog?.apps.find((c) => c.id === id);
+  // APP-COMPAT-1: the OS's verdict on the offered version ("Needs BattalionOS ≥ x"); install is not offered then.
+  if (entry?.compat?.status === "needs") return { kind: "incompatible", needs: `Needs ${(entry.compat.needs ?? []).join(", ")}` };
   if (entry && !entry.compatible) return { kind: "incompatible" };
   if (entry?.unavailable) return { kind: "unavailable", reason: entry.unavailable };
   return { kind: "available" };

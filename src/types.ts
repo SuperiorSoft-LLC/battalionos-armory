@@ -27,16 +27,73 @@ export interface InstalledApp {
   personal?: { agent: string; repo: string } | null;
   /** The app holds `armory.manage` (this Armory). */
   manager?: boolean;
+  /** APP-COMPAT-1: the installed version judged against this OS (`legacy`: it declares nothing). */
+  compat?: Compat | null;
+  /** APP-COMPAT-1: a newer version is offered that this OS cannot run ("Needs bos.net 2.0.0"); `available` is then null. */
+  needs?: string | null;
+  /** APP-COMPAT-1: where the installed version came from. */
+  origin?: Origin | null;
 }
+/** APP-COMPAT-1: an app (or an offered version) judged against this OS. */
+export interface Compat { status: "ok" | "legacy" | "needs"; needs?: string[] }
+export interface Origin { kind: "catalog" | "local" | "pc" | "file"; source: string; version: string; integrity?: string | null; fingerprint?: string | null }
+/** APP-COMPAT-1: a newer build a linked local repo offers for an installed app. */
+export interface LocalBuild { source: string; fromLocalRepo: boolean; channel: string; version?: string | null; newer: boolean; sameKey: boolean; fingerprint?: string | null; unavailable?: string | null; compat?: Compat | null; trusted: boolean }
+/** APP-COMPAT-1: the one-time question before the first build from a local repo signed by another key. */
+export interface TrustAsk { source: string; fingerprint: string; keeps: string[]; message: string }
+export interface OriginInfo { origin?: Origin | null; release?: { source: string; version?: string | null; fingerprint?: string | null } | null }
 export type FolderResult =
   | { ok: true; id: string; version: string; from?: string | null; signing: Signing }
   | { cancelled: true }
   | { confirm: "unsigned" | "replacesCatalog"; message: string; path: string };
 export interface FolderRequest { path?: string; file?: boolean; allowUnsigned?: boolean; replaceCatalog?: boolean }
 export interface NotReady { notReady: true; version: string; reason: string; etaMs?: number | null }
-export interface CatalogEntry { id: string; source: string; compatible: boolean; name?: string | null; publisher?: string | null; summary?: string | null; icon?: string | null; version?: string | null; unavailable?: string | null; fromLocalRepo?: boolean; label?: string | null }
+export interface CatalogEntry {
+  id: string;
+  source: string;
+  compatible: boolean;
+  name?: string | null;
+  publisher?: string | null;
+  summary?: string | null;
+  icon?: string | null;
+  version?: string | null;
+  unavailable?: string | null;
+  fromLocalRepo?: boolean;
+  label?: string | null;
+  /** PCREPO-4: offered by a paired PC ("Your PC"). */
+  fromPc?: boolean;
+  // ARMORY-UI-1: what the store page shows when the OS passes it on. All optional: an OS that sends only the fields above still
+  // draws every page (rows fall back to the source, the detail page leaves out what it does not know).
+  /** The store row it sits in ("Productivity", "Developer", ...). */
+  category?: string | null;
+  /** A longer text than `summary` for the detail page. */
+  description?: string | null;
+  /** Screenshot urls (https or data urls). */
+  screenshots?: string[] | null;
+  /** The permissions the catalog lists (`files.read`, ...). */
+  permissions?: string[] | null;
+  license?: string | null;
+  homepage?: string | null;
+  /** The channel names the catalog lists. */
+  channels?: string[] | null;
+  /** The offered package's size in bytes. */
+  size?: number | null;
+  /** The offered version's release notes. */
+  notes?: string | null;
+  /** APP-COMPAT-1: the offered version judged against this OS (null when its feed cannot be read; an older OS sends none). */
+  compat?: Compat | null;
+}
 export interface LocalRepo { name: string; path: string; registered: boolean; linked?: boolean }
-export interface Catalog { apps: CatalogEntry[]; rejected: unknown[]; sourceErrors: string[]; fromCache: boolean }
+export interface Catalog {
+  apps: CatalogEntry[];
+  rejected: unknown[];
+  sourceErrors: string[];
+  fromCache: boolean;
+  /** APP-COMPAT-1 (an older OS sends none): each installed app's newer local builds, its origin and release, the OS's APIs. */
+  localBuilds?: Record<string, LocalBuild[]>;
+  origins?: Record<string, OriginInfo>;
+  os?: { version: string; apis: { api: string; version: string; oldest: string }[] };
+}
 export type ArmoryOp = "install" | "update" | "rollback" | "remove";
 /** `os_armory_progress`: bytes, total and percent only while the stage is `download`. */
 export interface ArmoryProgress { id: string; op: ArmoryOp; stage: string; bytes?: number | null; total?: number | null; percent?: number | null; reason?: string | null; etaMs?: number | null }
