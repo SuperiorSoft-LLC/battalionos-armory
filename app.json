@@ -2,7 +2,7 @@
   "manifest": 1,
   "id": "armory",
   "name": "Armory",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "publisher": "SuperiorSoft LLC",
   "license": "MPL-2.0",
   "icon": "icon.svg",
@@ -32,5 +32,8 @@
   "permissions": [
     "armory.manage",
     "files.user"
+  ],
+  "optionalPermissions": [
+    "armory.pc"
   ]
 }

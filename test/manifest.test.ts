@@ -21,6 +21,11 @@ describe("app.json", () => {
   it("declares the OS APIs it was built against (APP-COMPAT-1)", () => {
     expect(app.requires.map((r: { api: string }) => r.api).sort()).toEqual(["bos.armory", "bos.files", "bos.page"]);
   });
+  it("asks for armory.pc only as an optional permission, so it still installs on an OS from before Your PC (ARMORY-PC-1)", () => {
+    expect(app.optionalPermissions).toEqual(["armory.pc"]);
+    expect(app.permissions).not.toContain("armory.pc");
+    expect(app.requires.find((r: { api: string }) => r.api === "bos.armory").version).toBe("1.0.0");
+  });
   it("keeps package.json at the app's version", () => {
     expect(pkg.version).toBe(app.version);
   });

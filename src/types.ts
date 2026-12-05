@@ -27,6 +27,8 @@ export interface InstalledApp {
   personal?: { agent: string; repo: string } | null;
   /** The app holds `armory.manage` (this Armory). */
   manager?: boolean;
+  /** ARMORY-PC-1: this Armory also holds `armory.pc` here (an OS with bos.armory 1.1): it serves Your PC. */
+  armoryPc?: boolean;
   /** APP-COMPAT-1: the installed version judged against this OS (`legacy`: it declares nothing). */
   compat?: Compat | null;
   /** APP-COMPAT-1: a newer version is offered that this OS cannot run ("Needs bos.net 2.0.0"); `available` is then null. */
@@ -62,6 +64,8 @@ export interface CatalogEntry {
   label?: string | null;
   /** PCREPO-4: offered by a paired PC ("Your PC"). */
   fromPc?: boolean;
+  /** DEV-INSTALL-1: a test app from one of that PC's local repos: the fingerprint of its own publisher key. */
+  testKey?: string | null;
   // ARMORY-UI-1: what the store page shows when the OS passes it on. All optional: an OS that sends only the fields above still
   // draws every page (rows fall back to the source, the detail page leaves out what it does not know).
   /** The store row it sits in ("Productivity", "Developer", ...). */
@@ -93,7 +97,48 @@ export interface Catalog {
   localBuilds?: Record<string, LocalBuild[]>;
   origins?: Record<string, OriginInfo>;
   os?: { version: string; apis: { api: string; version: string; oldest: string }[] };
+  /** PCREPO-4: each paired PC as the catalog read just saw it (the live status). */
+  pc?: PcListing[];
 }
+/** ARMORY-PC-1: one paired PC as the OS last saw it (`os_armory_pc_sources`, and the catalog's `pc`). */
+export interface PcListing {
+  id: string;
+  name: string;
+  /** The catalog source of its apps (`pc:<id>`). */
+  source: string;
+  online: boolean;
+  /** The PC said this phone is no longer paired. */
+  unpaired: boolean;
+  lastSeenMs?: number | null;
+  error?: string | null;
+  /** The list shown is the last saved one. */
+  stale?: boolean;
+}
+export interface PcSourcesInfo {
+  sources: PcListing[];
+  autoUpdate: boolean;
+  /** How often the OS asks each PC while it is open (pcRepo.pollMinutes). */
+  pollMinutes: number;
+  /** "Developer installs" on this device (an older OS leaves it out: off). */
+  developerInstalls?: boolean;
+}
+/** ARMORY-PC-1: notices from the PC while BattalionOS is closed (an Android OS; PUSH-1). */
+export interface NoticesState {
+  /** "Check every minute" is on. */
+  fast: boolean;
+  /** The phone lets BattalionOS show notices. */
+  permitted: boolean;
+  minutes: number;
+  fastSeconds: number;
+}
+/** ARMORY-PC-1: what the OS hands this Armory (a deep link, a scan from the camera, a package file, a tapped PC notice, "Connect
+ *  to PC"), taken with `os_armory_route_take`. */
+export type ArmoryRoute =
+  | { kind: "pc" }
+  | { kind: "pair"; text: string }
+  | { kind: "pcApp"; app: string }
+  | { kind: "package"; path: string; name: string }
+  | { kind: "packageError"; error: string };
 export type ArmoryOp = "install" | "update" | "rollback" | "remove";
 /** `os_armory_progress`: bytes, total and percent only while the stage is `download`. */
 export interface ArmoryProgress { id: string; op: ArmoryOp; stage: string; bytes?: number | null; total?: number | null; percent?: number | null; reason?: string | null; etaMs?: number | null }

@@ -15,9 +15,10 @@ export function ShelfCard({ m, id, a, details, compact }: CardProps & { compact?
   const name = labelOf(m, id);
   return (
     <article data-card={id} className={`group flex shrink-0 snap-start flex-col gap-2 rounded-2xl border bg-card p-3 transition-colors hover:border-primary/40 hover:bg-raised ${compact ? "w-32" : "w-44"}`}>
-      <button type="button" className="flex min-w-0 flex-col gap-2 rounded-xl text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50" onClick={() => details(id)} aria-label={`Open ${name} page`}>
+      {/* ARMORY-PC-1: on a phone tile the icon, name, publisher, source and button share one centre line. */}
+      <button type="button" className={`flex min-w-0 flex-col gap-2 rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${compact ? "items-center text-center" : "text-left"}`} onClick={() => details(id)} aria-label={`Open ${name} page`}>
         <AppTile m={m} id={id} size={compact ? "md" : "lg"} />
-        <span className="flex min-w-0 flex-col">
+        <span className={`flex w-full min-w-0 flex-col ${compact ? "items-center" : ""}`}>
           <span className="truncate text-sm font-medium">{name}</span>
           <span className="truncate text-xs text-muted-foreground">{e?.publisher || "Unknown publisher"}</span>
           {e && compact && <SourceBadge s={sourceOf(e)} short className="mt-0.5" />}

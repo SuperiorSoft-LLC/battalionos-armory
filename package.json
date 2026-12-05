@@ -1,7 +1,7 @@
 {
   "name": "battalionos-armory",
   "private": true,
-  "version": "1.2.0",
+  "version": "1.2.1",
   "type": "module",
   "license": "MPL-2.0",
   "description": "Armory: the BattalionOS app that finds, installs, updates and removes apps and updates BattalionOS itself. Preinstalled with the OS.",
@@ -27,10 +27,13 @@
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
     "@types/node": "^22.15.0",
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",
     "@vitejs/plugin-react": "^6.0.2",
+    "happy-dom": "^21.0.4",
     "typescript": "~6.0.3",
     "vite": "^8.0.16",
     "vitest": "^3.2.4"

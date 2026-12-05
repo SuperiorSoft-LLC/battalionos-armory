@@ -3,7 +3,7 @@
 // flow and the channel picker (moved here unchanged from Armory.tsx by ARMORY-UI-1 so Browse, the detail page and Installed use
 // the same ones), and ARMORY-UI-1's store pieces: the app tile (a big icon), the source badge and a card's one button.
 import { FolderOpen, GitBranch, Globe, HardDrive, Laptop } from "lucide-react";
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Button, Chip, ProgressLine, RefusalBanner, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../vendor/kit";
 import { AppIcon } from "./AppIcon";
 import type { ArmoryOp, FolderRequest, FolderResult } from "./types";
@@ -98,6 +98,11 @@ export interface FolderActions {
   changed(): void;
   /** REF-UI-5: the host answered for this app: its op state (and the progress it reported) ends, like any app op. */
   settled?(id: string): void;
+  /** ARMORY-PC-1 (a phone): open the phone's own file picker for a .bosapp; the file arrives as `incoming`. Present: "Install from
+   *  file" replaces the desktop's folder buttons. */
+  pick?(): void;
+  /** ARMORY-PC-1: the latest package the OS handed over (opened with BattalionOS, shared, or picked); `n` grows each time. */
+  incoming?: { path: string; name: string; n: number } | { error: string; n: number } | null;
 }
 
 /** ARMORY-LOCAL-2: run one folder install, asking for each confirm the host needs, then report. */
@@ -202,10 +207,11 @@ const TILE: Record<"sm" | "md" | "lg" | "xl", { box: string; icon: string }> = {
 export function AppTile({ m, id, size = "md" }: { m: Model; id: string; size?: keyof typeof TILE }) {
   const t = TILE[size];
   const icon = iconOf(m, id);
-  if (icon) return <img src={icon} alt="" draggable={false} className={`shrink-0 object-cover shadow-sm ${t.box}`} />;
+  // ARMORY-PC-1: every icon sits in the same tile (size, border, padding), so a picture with its own margin or background lines up
+  // with its neighbours and with the glyph of an app that has none.
   return (
-    <span className={`grid shrink-0 place-items-center border bg-raised text-muted-foreground shadow-sm ${t.box}`}>
-      <AppIcon icon={null} className={t.icon} />
+    <span data-tile={size} className={`grid shrink-0 place-items-center overflow-hidden border bg-raised text-muted-foreground shadow-sm ${t.box}`}>
+      {icon ? <img src={icon} alt="" draggable={false} className={`object-contain ${t.icon}`} /> : <AppIcon icon={null} className={t.icon} />}
     </span>
   );
 }
@@ -262,4 +268,20 @@ export function CardButton({ m, id, a, size = "sm", className }: { m: Model; id:
     case "none":
       return <span className="text-xs text-muted-foreground">{act.text}</span>;
   }
+}
+
+/** ARMORY-PC-1: a list row that stays inside a phone screen: the icon, the title and its line (truncated), and the actions, which
+ *  wrap under the title when they do not fit beside it (the kit's ListRow keeps them on one line, which pushed narrow screens
+ *  sideways). The icon sits in a fixed tile so every row's icons line up. */
+export function WrapRow({ title, subtitle, icon, trailing, data }: { title: string; subtitle?: string; icon?: ReactNode; trailing?: ReactNode; data?: Record<string, string> }) {
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-card p-3" {...data}>
+      {icon && <span className="grid size-9 shrink-0 place-items-center rounded-lg border bg-raised text-muted-foreground">{icon}</span>}
+      <div className="min-w-32 flex-1">
+        <div className="truncate font-medium">{title}</div>
+        {subtitle && <div className="truncate text-xs text-muted-foreground">{subtitle}</div>}
+      </div>
+      {trailing && <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1">{trailing}</div>}
+    </div>
+  );
 }

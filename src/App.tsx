@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: MPL-2.0
 // The Armory app: owns the model, reads the lists from the OS and keeps them fresh from its events, and runs every action
 // through the one runner (install, update, roll back, remove). Ported from the Armory wiring of the OS shell's App.tsx.
-import { useCallback, useEffect, useReducer, useState } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { Armory } from "./Armory";
 import { errText, type ArmoryApi } from "./api";
 import { runOsUpdate, type OsPhase, type OsUpdateInfo } from "./osUpdate";
 import { initial, reduce, runAppOp } from "./store";
-import type { ArmoryOp } from "./types";
+import type { ArmoryOp, NoticesState } from "./types";
+import { routeEffect, type RouteEffect } from "./pcLink";
 
 export function App({ api }: { api: ArmoryApi }) {
   const [m, dispatch] = useReducer(reduce, initial);
@@ -50,6 +51,32 @@ export function App({ api }: { api: ArmoryApi }) {
     }
     return () => offs.forEach((off) => off());
   }, [api, loadInstalled, loadCatalog]);
+
+  // ARMORY-PC-1: Your PC, when the OS serves it to this app (it marks this Armory `armoryPc`). The OS hands over what only it can
+  // catch (Connect to PC, a deep link, a scan, a PC notice, a package file) as routes, taken at the start and on each event.
+  const pcApi = api.pc;
+  const pcOn = !!pcApi && m.installed.some((x) => x.manager && x.armoryPc);
+  const [device, setDevice] = useState<{ scan: boolean; notices: boolean; pick: boolean }>({ scan: false, notices: false, pick: false });
+  const [notices, setNotices] = useState<NoticesState | null>(null);
+  const [route, setRoute] = useState<(RouteEffect & { n: number }) | null>(null);
+  const [incoming, setIncoming] = useState<{ path: string; name: string; n: number } | { error: string; n: number } | null>(null);
+  const routeN = useRef(0);
+  useEffect(() => {
+    if (!pcOn || !pcApi) return;
+    void pcApi.device().then(setDevice, () => {});
+    void pcApi.notices().then(setNotices, () => {});
+    const take = () =>
+      void pcApi.takeRoutes().then((rs) => {
+        if (!rs.length) return;
+        const e = routeEffect(rs);
+        const n = ++routeN.current;
+        setRoute({ ...e, n });
+        if (e.pkg) setIncoming({ ...e.pkg, n });
+      }, () => {});
+    take();
+    const offs = [pcApi.onRoute(take), pcApi.onNotices(setNotices)];
+    return () => offs.forEach((off) => off());
+  }, [pcOn, pcApi]);
 
   const op = useCallback(
     (id: string, kind: ArmoryOp) => {
@@ -118,7 +145,9 @@ export function App({ api }: { api: ArmoryApi }) {
       <Armory
         m={m}
         repos={{ list: () => api.localRepos(), add: (n) => api.addLocalRepo(n), rename: (n, to) => api.renameLocalRepo(n, to), remove: (n) => api.removeLocalRepo(n), link: (n, p) => api.linkLocalRepo(n, p), changed: () => void loadCatalog() }}
-        folder={{ install: (req) => api.installFromFolder(req), changed: () => void loadCatalog(), settled: (id) => dispatch({ type: "op-done", id }) }}
+        folder={{ install: (req) => api.installFromFolder(req), changed: () => void loadCatalog(), settled: (id) => dispatch({ type: "op-done", id }), pick: pcOn && device.pick ? () => void pcApi!.pickPackage().catch((e) => setError(errText(e))) : undefined, incoming }}
+        pc={pcOn ? { api: pcApi!, canScan: device.scan, notices: device.notices ? notices : null, changed: () => void loadCatalog() } : undefined}
+        route={route}
         osRow={{
           info: osInfo,
           phase: osPhase,

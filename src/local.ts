@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 // An Armory in memory, for `pnpm dev` in a plain browser and for the tests: a small catalog, installs that take a moment and
 // report progress, the BattalionOS row. Nothing here touches a disk or a network.
-import type { ArmoryApi } from "./api";
+import type { ArmoryApi, PcApi } from "./api";
 import type { OsUpdateInfo } from "./osUpdate";
-import type { ArmoryProgress, Catalog, CatalogEntry, InstalledApp, LocalRepo } from "./types";
+import type { ArmoryProgress, ArmoryRoute, Catalog, CatalogEntry, InstalledApp, LocalRepo, NoticesState, PcListing } from "./types";
 
 export interface LocalOptions {
   catalog?: Catalog;
@@ -11,7 +11,45 @@ export interface LocalOptions {
   os?: OsUpdateInfo;
   /** ms per progress step (0 in tests). */
   stepMs?: number;
+  /** ARMORY-PC-1: a PC this phone can pair with (the OS serves Your PC: the Armory is marked `armoryPc`). */
+  pc?: PcFixture;
 }
+
+/** ARMORY-PC-1: a PC to pair with in memory: its name, the pairing code it shows, its My apps (signed by the PC) and the test apps
+ *  of its local repos (shown with Developer installs on, each with its own key's fingerprint). */
+export interface PcFixture {
+  name: string;
+  code: string;
+  apps: CatalogEntry[];
+  testApps?: CatalogEntry[];
+  /** The device has the Android pieces: a scanner (it reads `code`), PC notices and the package picker. */
+  android?: boolean;
+}
+
+/** ARMORY-PC-1: the in-memory Armory's extra handles for the tests and the dev harness: hand it a route (as the OS would), publish a
+ *  newer build on the PC. */
+export interface LocalHandles {
+  route(r: ArmoryRoute): void;
+  publishOnPc(id: string, version: string): void;
+}
+
+const PC_SOURCE = "pc:desk";
+/** ARMORY-PC-1: the owner's Dev local repo on the PC, as the phone sees it through the paired PC (test apps, own keys). */
+export const DEV_REPO_APPS: CatalogEntry[] = [
+  ["battalion-blog", "Blog", "0.4.1"],
+  ["calendar", "Calendar", "0.3.0"],
+  ["writer", "Writer", "0.1.1"],
+  ["files", "Files", "0.2.0"],
+  ["armory", "Armory", "1.2.0"],
+  ["services", "Services", "0.4.1"],
+].map(([id, name, version], i) => ({ id: id!, name, version, source: PC_SOURCE, fromPc: true, compatible: true, publisher: "SuperiorSoft LLC", summary: `${name} from the Dev local repo`, testKey: `RWQ${(1000 + i * 137).toString(16).toUpperCase()}…DEV` }));
+export const DESK_PC: PcFixture = {
+  name: "Desk PC",
+  code: "battalion://pair?v=2&n=Desk%20PC&c=123456",
+  apps: [{ id: "desk-notes", name: "Desk Notes", version: "1.0.0", source: PC_SOURCE, fromPc: true, compatible: true, publisher: "You", summary: "Notes shared from your PC" }],
+  testApps: DEV_REPO_APPS,
+  android: true,
+};
 
 const sample: Catalog = {
   apps: [
@@ -52,10 +90,26 @@ export const DEMO_CATALOG: Catalog = {
   fromCache: false,
 };
 
-export function localArmory(o: LocalOptions = {}): ArmoryApi & { calls: string[] } {
+export function localArmory(o: LocalOptions = {}): ArmoryApi & { calls: string[] } & LocalHandles {
   const calls: string[] = [];
-  const catalog = o.catalog ?? sample;
-  let installed: InstalledApp[] = o.installed ?? [{ id: "armory", version: "1.0.0", state: "installed", channel: "stable", name: "Armory", manager: true, channels: ["stable"] }];
+  const base = o.catalog ?? sample;
+  let installed: InstalledApp[] = (o.installed ?? [{ id: "armory", version: "1.0.0", state: "installed", channel: "stable", name: "Armory", manager: true, channels: ["stable"] }]).map((a) => (a.manager && o.pc ? { ...a, armoryPc: true } : a));
+  // ARMORY-PC-1: the paired PC and what it offers. The catalog lists its apps only while it is paired (its test apps only with
+  // Developer installs on); an installed app from it gets `available` when the PC has a newer build.
+  const fx = o.pc;
+  let paired: PcListing | null = null;
+  let devInstalls = false;
+  const pcApps = new Map<string, CatalogEntry>([...(fx?.apps ?? []), ...(fx?.testApps ?? [])].map((e) => [e.id, { ...e }]));
+  const pcOffer = (): CatalogEntry[] => (paired ? [...pcApps.values()].filter((e) => !e.testKey || devInstalls) : []);
+  const catalogNow = (): Catalog => {
+    const offer = pcOffer();
+    const ids = new Set(offer.map((e) => e.id));
+    return { ...base, apps: [...base.apps.filter((e) => !ids.has(e.id)), ...offer], ...(fx ? { pc: paired ? [paired] : [] } : {}) };
+  };
+  const routes: ArmoryRoute[] = [];
+  const routeSubs = new Set<() => void>();
+  let notices: NoticesState = { fast: false, permitted: false, minutes: 15, fastSeconds: 60 };
+  const noticeSubs = new Set<(s: NoticesState) => void>();
   let os: OsUpdateInfo = o.os ?? { current: "0.8.18", available: null, installing: false, busy: [], running: [], channel: "stable", channels: ["stable", "prerelease"] };
   let repos: LocalRepo[] = [];
   const progress = new Set<(p: ArmoryProgress) => void>();
@@ -73,13 +127,13 @@ export function localArmory(o: LocalOptions = {}): ArmoryApi & { calls: string[]
   return {
     calls,
     listApps: async () => (calls.push("list"), installed.map((a) => ({ ...a }))),
-    catalog: async () => (calls.push("catalog"), catalog),
+    catalog: async () => (calls.push("catalog"), catalogNow()),
     install: async (id) => {
       calls.push(`install ${id}`);
-      const e = catalog.apps.find((a) => a.id === id);
+      const e = catalogNow().apps.find((a) => a.id === id);
       if (!e) throw new Error(`app '${id}' is not in any catalog`);
       await steps(id, "install", ["download", "verify", "unpack", "place"]);
-      installed = [...installed, { id, version: e.version ?? "1.0.0", state: "installed", channel: "stable", name: e.name ?? id }];
+      installed = [...installed.filter((a) => a.id !== id), { id, version: e.version ?? "1.0.0", state: "installed", channel: "stable", name: e.name ?? id, ...(e.fromPc ? { origin: { kind: "pc" as const, source: e.source, version: e.version ?? "1.0.0", fingerprint: e.testKey ?? null } } : {}) }];
       tell();
     },
     update: async (id) => {
@@ -134,5 +188,70 @@ export function localArmory(o: LocalOptions = {}): ArmoryApi & { calls: string[]
     onProgress: (cb) => (progress.add(cb), () => void progress.delete(cb)),
     onChanged: (cb) => (changed.add(cb), () => void changed.delete(cb)),
     onOsUpdate: (cb) => (osSubs.add(cb), () => void osSubs.delete(cb)),
+    pc: fx ? pcApi() : undefined,
+    route: (r) => {
+      routes.push(r);
+      routeSubs.forEach((f) => f());
+    },
+    publishOnPc: (id, version) => {
+      const e = pcApps.get(id);
+      if (!e) throw new Error(`the PC has no app '${id}'`);
+      pcApps.set(id, { ...e, version });
+      installed = installed.map((a) => (a.id === id && a.origin?.kind === "pc" ? { ...a, available: version } : a));
+      tell();
+    },
   };
+
+  function pcApi(): PcApi {
+    const f = fx!;
+    const isCode = (t: string) => t.trim() === f.code;
+    return {
+      sources: async () => (calls.push("pc sources"), { sources: paired ? [paired] : [], autoUpdate: false, pollMinutes: 15, developerInstalls: devInstalls }),
+      check: async (payload) => {
+        calls.push("pc check");
+        if (!isCode(payload)) throw new Error("the pairing code is not valid or has expired");
+        return { name: f.name };
+      },
+      pair: async (payload, deviceName) => {
+        calls.push(`pc pair ${deviceName}`);
+        if (!isCode(payload)) throw new Error("the pairing code is not valid or has expired");
+        paired = { id: "desk", name: f.name, source: PC_SOURCE, online: true, unpaired: false, lastSeenMs: null };
+      },
+      unpair: async (id) => {
+        calls.push(`pc unpair ${id}`);
+        paired = null;
+      },
+      autoUpdate: async () => void calls.push("pc auto update"),
+      developerInstalls: async (on) => {
+        if (on !== undefined) {
+          calls.push(`pc developer installs ${on}`);
+          devInstalls = on;
+        }
+        return devInstalls;
+      },
+      device: async () => ({ scan: !!f.android, notices: !!f.android, pick: !!f.android }),
+      takeRoutes: async () => routes.splice(0),
+      onRoute: (cb) => (routeSubs.add(cb), () => void routeSubs.delete(cb)),
+      scan: async () => {
+        calls.push("pc scan");
+        if (!f.android) throw new Error("this device has no code scanner [unavailable]");
+        return f.code;
+      },
+      notices: async () => (f.android ? notices : null),
+      noticesFast: async (on) => {
+        notices = { ...notices, fast: on };
+        noticeSubs.forEach((s) => s(notices));
+      },
+      noticesPermission: async () => {
+        notices = { ...notices, permitted: true };
+        noticeSubs.forEach((s) => s(notices));
+      },
+      onNotices: (cb) => (noticeSubs.add(cb), () => void noticeSubs.delete(cb)),
+      pickPackage: async () => {
+        calls.push("pc pick package");
+        routes.push({ kind: "package", path: "content://downloads/hello.bosapp", name: "hello.bosapp" });
+        routeSubs.forEach((s) => s());
+      },
+    };
+  }
 }
