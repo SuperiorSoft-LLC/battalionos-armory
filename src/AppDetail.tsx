@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MPL-2.0
+// SPDX-License-Identifier: Apache-2.0
 // ARMORY-UI-1: an app's page, drawn as a store page (desktop width): the header with the big icon, name, publisher and the install
 // button; a strip of facts (version, size, source, license); About, screenshots when the catalog has them and What's new in the
 // main column; permissions in plain words, source and trust, and Manage (channel, roll back, reinstall, remove) beside it. Every

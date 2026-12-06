@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MPL-2.0
+// SPDX-License-Identifier: Apache-2.0
 // ARMORY-UI-1: Browse on a phone, the sibling of Browse.tsx. Same state (catalogView.ts), drawn for a finger: the search bar stays at
 // the top while the page scrolls, the source filter is a row of chips to swipe, the featured app is one full-width card, and each
 // category is a row of narrow tiles to swipe. A search lists the matches one under the other.

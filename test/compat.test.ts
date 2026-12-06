@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MPL-2.0
+// SPDX-License-Identifier: Apache-2.0
 // APP-COMPAT-1: what Installed, Browse and the app page show about compatibility and local builds (the owner's case: a release
 // install of Armory 1.0.0, Blog 0.3.3 and Calendar 0.2.1, a Dev local repo with newer builds), and the two new frame calls.
 import { describe, expect, it } from "vitest";

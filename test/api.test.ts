@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MPL-2.0
+// SPDX-License-Identifier: Apache-2.0
 // The Armory's calls under the OS: each is the documented os_armory_* frame call with the target app as `app` (never `id`); a
 // folder install picks with the OS picker first; the OS's events reach the right listener.
 import { describe, expect, it } from "vitest";

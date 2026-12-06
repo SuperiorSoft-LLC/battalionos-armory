@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MPL-2.0
+// SPDX-License-Identifier: Apache-2.0
 // The Armory app: owns the model, reads the lists from the OS and keeps them fresh from its events, and runs every action
 // through the one runner (install, update, roll back, remove). Ported from the Armory wiring of the OS shell's App.tsx.
 import { useCallback, useEffect, useReducer, useState } from "react";

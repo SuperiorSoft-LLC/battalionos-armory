@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MPL-2.0
+// SPDX-License-Identifier: Apache-2.0
 // The "My apps" tab: the personal apps an agent made for this person (ported from the OS shell's personal.ts, PERSONAL-APPS-1).
 import type { InstalledApp } from "./types";
 

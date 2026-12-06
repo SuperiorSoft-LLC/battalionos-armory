@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MPL-2.0
+// SPDX-License-Identifier: Apache-2.0
 // APP-COMPAT-1: what the Armory shows about compatibility, local builds and an app's origin, pure so it is tested without a window.
 // The OS judges (os_armory_catalog `compat`, `localBuilds`, `origins`; os_armory_list `compat`, `needs`, `origin`); this only
 // picks what to show. An OS from before APP-COMPAT-1 sends none of it: then nothing here shows. Nothing here names an app.

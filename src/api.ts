@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MPL-2.0
+// SPDX-License-Identifier: Apache-2.0
 // What the Armory asks of BattalionOS. Under the OS every call is an `os_armory_*` frame call (docs/commands.md, "The Armory
 // app's calls"): the OS checks that this app holds `armory.manage` and is signed by BattalionOS, then runs the same code as its
 // own commands. Folders and files are picked with the OS's pickers (`os_pick_folder` / `os_pick_file`, `files.user`). The OS

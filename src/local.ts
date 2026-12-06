@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MPL-2.0
+// SPDX-License-Identifier: Apache-2.0
 // An Armory in memory, for `pnpm dev` in a plain browser and for the tests: a small catalog, installs that take a moment and
 // report progress, the BattalionOS row. Nothing here touches a disk or a network.
 import type { ArmoryApi } from "./api";

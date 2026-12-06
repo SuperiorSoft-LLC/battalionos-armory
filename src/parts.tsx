@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MPL-2.0
+// SPDX-License-Identifier: Apache-2.0
 // The pieces every Armory view shares: the state chip, the progress line, a failed action's error with Retry, the folder install
 // flow and the channel picker (moved here unchanged from Armory.tsx by ARMORY-UI-1 so Browse, the detail page and Installed use
 // the same ones), and ARMORY-UI-1's store pieces: the app tile (a big icon), the source badge and a card's one button.

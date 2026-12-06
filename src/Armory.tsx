@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MPL-2.0
+// SPDX-License-Identifier: Apache-2.0
 // The Armory: Browse (a store: search, source filter, a featured banner and rows of app cards, ARMORY-UI-1), Installed (a compact
 // manage list), My apps and Local repos, an app page with Install, Update, Roll back and Remove (real progress, the error text and
 // Retry), the BattalionOS row with its channel, and an offline notice. Ported from the OS shell's Armory panel (BOS-10 ..
