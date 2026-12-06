@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// SPDX-License-Identifier: MPL-2.0
+// SPDX-License-Identifier: Apache-2.0
 // ARMORY-BROWSE-1: Browse merges every source into one view, one section per source (Your PC, each local repo, the remote
 // catalogs), each card with its source badge, an app in several sources once, and a hint for an empty source. Rendered at phone
 // width (a full-width list, no fixed-width tile left alone in a corner) and at desktop width (the rows of cards).
