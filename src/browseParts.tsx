@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MPL-2.0
+// SPDX-License-Identifier: Apache-2.0
 // ARMORY-UI-1: what the desktop and the phone Browse share: the search bar, the source filter, and the loading, error and empty
 // states (drawn as deliberately as the rows: skeleton cards while the catalog loads, Retry when it failed, a way out of an empty
 // search).

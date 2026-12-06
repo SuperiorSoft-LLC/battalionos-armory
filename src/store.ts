@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MPL-2.0
+// SPDX-License-Identifier: Apache-2.0
 // The Armory's state, pure so every app state, offline and failed install are tested without a window (ported from the OS shell's
 // store.ts: the Armory's part of it). One owner: the model; the views only read it through the selectors below. Nothing here names
 // an app.

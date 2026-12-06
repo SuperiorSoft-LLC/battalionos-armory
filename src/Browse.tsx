@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MPL-2.0
+// SPDX-License-Identifier: Apache-2.0
 // ARMORY-UI-1: Browse, drawn as a store (desktop width). A big search bar, the source filter, a featured banner with the top picks
 // beside it, then a row of cards per category (per source when the catalog names no category). A search shows the matching
 // apps as wide cards instead. Its phone sibling is Browse.phone.tsx; the state is the same (catalogView.ts).

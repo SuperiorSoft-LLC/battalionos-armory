@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MPL-2.0
+// SPDX-License-Identifier: Apache-2.0
 // BattalionOS's own update, as the Armory shows it (ported from the OS shell's osUpdate.ts, BOS-30). The OS is not an app: one row in Installed, "Update to X", no Open,
 // no Remove. The host does the work (os_update_*); this is only what the row needs to say and do.
 import type { InstalledApp } from "./types";

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MPL-2.0
+// SPDX-License-Identifier: Apache-2.0
 // ARMORY-UI-1: the store-style Browse page's pure parts: source badges and filter, search, featured and rows, a card's button,
 // plain-word permissions and sizes.
 import { describe, expect, it } from "vitest";

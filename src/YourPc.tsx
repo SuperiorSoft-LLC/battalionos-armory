@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MPL-2.0
+// SPDX-License-Identifier: Apache-2.0
 // ARMORY-PC-1: the Your PC tab, ported from the OS shell's built-in panel (PCREPO-4/5/6, DEV-INSTALL-1, PUSH-1). "Add your PC" (Scan
 // QR, or paste the text under the PC's QR code), the host-checked "Pair with <PC>?" confirm for a deep link or a scan, each paired
 // PC with its status and Unpair, the apps it offers (its My apps, and with Developer installs on the test apps of its local repos)

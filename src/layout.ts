@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MPL-2.0
+// SPDX-License-Identifier: Apache-2.0
 // ARMORY-UI-1: which view the Armory draws (Browse.tsx or Browse.phone.tsx, AppDetail.tsx or AppDetail.phone.tsx), decided in this
 // one place. The OS tells an app's page nothing about the device (BattalionOS GAPS.md #12), so the rule is the OS shell's own
 // fallback, as the Calendar's layout.ts (CAL-PHONE-1): an Android or iPhone user agent is a phone; a desktop window narrower than

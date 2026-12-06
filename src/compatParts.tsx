@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MPL-2.0
+// SPDX-License-Identifier: Apache-2.0
 // APP-COMPAT-1: the pieces Installed and the app page share: "Update x (local build: <repo>)", its one-time trust confirm,
 // "Back to release", and "Needs …" in place of an Update. The rules are in compat.ts; these only draw them.
 import { Button, Chip, ConfirmBlock } from "../vendor/kit";

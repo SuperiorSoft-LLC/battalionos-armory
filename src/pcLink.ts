@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MPL-2.0
+// SPDX-License-Identifier: Apache-2.0
 // ARMORY-PC-1: "Your PC", the phone's paired PC as an Armory source. The words and the pure pieces of the tab (YourPc.tsx), ported
 // from the OS shell's built-in panel (PCREPO-4/5/6, DEV-INSTALL-1, PUSH-1: yourPc.ts, pairLink.ts, phoneNotices.ts), so the tab
 // reads the same in the app as it did in the OS.

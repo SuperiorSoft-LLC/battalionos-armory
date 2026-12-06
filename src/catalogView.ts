@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MPL-2.0
+// SPDX-License-Identifier: Apache-2.0
 // ARMORY-UI-1: what the store-style Browse page shows, pure so it is tested without a window: where each app comes from (its
 // source badge and the source filter), the search, the featured row and the rows by category, the one button a card offers, and
 // the detail page's plain words (permissions, size). The views only read the model through these and store.ts. Nothing here names

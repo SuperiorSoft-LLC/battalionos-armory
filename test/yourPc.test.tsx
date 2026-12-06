@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// SPDX-License-Identifier: MPL-2.0
+// SPDX-License-Identifier: Apache-2.0
 // ARMORY-PC-1: the Your PC tab in the Armory app, parity with the OS's built-in panel. The tab shows only where the OS serves it
 // (this Armory marked `armoryPc`); pairing goes through the OS's check and the person's Pair (paste, Scan QR, a deep link handed
 // over as a route); the PC's apps install after a confirm (a test app of the PC's local repo names its key once) and update; the

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MPL-2.0
+// SPDX-License-Identifier: Apache-2.0
 // The shapes the OS answers (docs/commands.md: os_list_apps, os_catalog, os_install_from_folder, ...), as the Armory reads them.
 export type AppStateName = "absent" | "downloading" | "verifying" | "installed" | "initialising" | "stopped" | "starting" | "running" | "stopping" | "updating" | "failed" | "removing";
 export type Signing = "trusted" | "ownKey" | "unsigned";

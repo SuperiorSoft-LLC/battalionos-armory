@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MPL-2.0
+// SPDX-License-Identifier: Apache-2.0
 // ARMORY-UI-1: the store's app cards. Each shows the big icon, the name, the publisher, one line about the app, where it comes
 // from and its one button (Get, or Open / Update when installed). Tapping the card (not the button) opens the app's page.
 import { labelOf, type Model } from "./store";

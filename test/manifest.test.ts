@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MPL-2.0
+// SPDX-License-Identifier: Apache-2.0
 // The Armory's manifest: the OS's privileged permission for the engine, the pickers, nothing else; its own standard window.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
