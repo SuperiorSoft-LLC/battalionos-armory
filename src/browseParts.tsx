@@ -5,7 +5,8 @@
 import { Boxes, CloudOff, SearchX, Search, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button, EmptyState } from "../vendor/kit";
-import { sourceOptions, type BrowseFilter } from "./catalogView";
+import { sourceOptions, type BrowseFilter, type BrowseSection } from "./catalogView";
+import type { LocalRepo } from "./types";
 import type { Model } from "./store";
 import type { ArmoryActions } from "./parts";
 
@@ -16,6 +17,27 @@ export interface BrowseProps {
   filter: BrowseFilter;
   setFilter: (f: BrowseFilter) => void;
   details: (id: string) => void;
+  /** ARMORY-BROWSE-1: the linked local repos, so each has its section (with a hint when it offers nothing yet). */
+  repos?: LocalRepo[] | null;
+}
+
+/** ARMORY-BROWSE-1: a source's section heading: the source's icon, its name and how many apps it offers. */
+export function SectionHeading({ s }: { s: BrowseSection }) {
+  return (
+    <h3 className="flex min-w-0 items-baseline gap-2 text-base font-semibold">
+      <span className="truncate">{s.title}</span>
+      <span className="shrink-0 text-xs font-normal text-muted-foreground">{s.ids.length}</span>
+    </h3>
+  );
+}
+
+/** ARMORY-BROWSE-1: what an empty source's section says instead of nothing. */
+export function SectionHint({ s }: { s: BrowseSection }) {
+  return (
+    <p className="rounded-xl border border-dashed px-3 py-2 text-xs text-muted-foreground" data-section-hint={s.key}>
+      {s.hint}
+    </p>
+  );
 }
 
 export function SearchBar({ filter, setFilter, large }: Pick<BrowseProps, "filter" | "setFilter"> & { large?: boolean }) {
@@ -79,13 +101,13 @@ export function BrowseSkeleton({ phone }: { phone?: boolean }) {
 }
 
 /** The state Browse is in when it has no rows to draw, or null when it has (a plain function, so the caller can test for null). */
-export function browseState({ m, a, filter, setFilter, empty, phone }: Pick<BrowseProps, "m" | "a" | "filter" | "setFilter"> & { empty: boolean; phone?: boolean }): ReactNode {
+export function browseState({ m, a, filter, setFilter, empty, phone, sections = 0 }: Pick<BrowseProps, "m" | "a" | "filter" | "setFilter"> & { empty: boolean; phone?: boolean; /** ARMORY-BROWSE-1: source sections to draw (an empty one shows its hint). */ sections?: number }): ReactNode {
   if (!m.catalog && m.catalogLoading) return <BrowseSkeleton phone={phone} />;
   if (!m.catalog && m.catalogError)
     return <EmptyState icon={<CloudOff />} title="The app list could not be loaded" hint={m.catalogError} action={<Button size="sm" onClick={a.reload}>Retry</Button>} />;
   if (!m.catalog) return <BrowseSkeleton phone={phone} />;
-  if (m.catalog.apps.length === 0) return <EmptyState icon={<Boxes />} title="No apps in the catalog yet" hint="Add a local repo, or publish an app to one: it shows here at once." />;
-  if (empty)
+  if (m.catalog.apps.length === 0 && (sections === 0 || filter.query)) return <EmptyState icon={<Boxes />} title="No apps in the catalog yet" hint="Add a local repo, or publish an app to one: it shows here at once." />;
+  if (empty && (sections === 0 || filter.query))
     return (
       <EmptyState
         icon={<SearchX />}

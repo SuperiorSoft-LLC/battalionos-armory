@@ -3,8 +3,11 @@
 // source badge and the source filter), the search, the featured row and the rows by category, the one button a card offers, and
 // the detail page's plain words (permissions, size). The views only read the model through these and store.ts. Nothing here names
 // an app or a source.
-import type { CatalogEntry } from "./types";
-import { appView, availableOf, labelOf, type Model } from "./store";
+// ARMORY-BROWSE-1: Browse merges every linked source into one view, in sections (each paired PC, each local repo, then the remote
+// catalogs); an app several sources list shows once, as its newest version, the others under Details.
+import type { CatalogEntry, LocalRepo } from "./types";
+import { appView, availableOf, compareVersions, labelOf, type Model } from "./store";
+import { PC_OFFLINE } from "./pcLink";
 
 export type SourceKind = "github" | "local" | "pc" | "web" | "file";
 /** Where an app comes from, as its badge says it. `key` is what the source filter picks; `short` fits on a card. */
@@ -41,7 +44,7 @@ export function sourceOf(e: Pick<CatalogEntry, "source" | "fromLocalRepo" | "fro
 /** The source filter's choices: every source the catalog lists, once, with how many apps it offers (the order the catalog has). */
 export function sourceOptions(m: Model): (SourceInfo & { count: number })[] {
   const out = new Map<string, SourceInfo & { count: number }>();
-  for (const e of m.catalog?.apps ?? []) {
+  for (const e of mergedEntries(m)) {
     const s = sourceOf(e);
     const had = out.get(s.key);
     out.set(s.key, had ? { ...had, count: had.count + 1 } : { ...s, count: 1 });
@@ -57,15 +60,64 @@ export function matches(m: Model, e: CatalogEntry, query: string): boolean {
   return words.every((w) => hay.includes(w));
 }
 
+/** ARMORY-BROWSE-1: newer than (1), older than (-1) or the same as (0); a known version beats an unknown one. */
+const newerThan = (a?: string | null, b?: string | null): number => (a && b ? compareVersions(a, b) : a ? 1 : b ? -1 : 0);
+
+/** ARMORY-BROWSE-1: the entry Browse shows for `id`: of every source that lists it, the newest version (the first listed wins a
+ *  tie, which is the OS's own order). */
+export function entryOf(m: Model, id: string): CatalogEntry | undefined {
+  let best: CatalogEntry | undefined;
+  for (const e of m.catalog?.apps ?? []) if (e.id === id && (!best || newerThan(e.version, best.version) > 0)) best = e;
+  return best;
+}
+
+/** ARMORY-BROWSE-1: each app once (catalog order of its first listing), as the entry `entryOf` picks. */
+export function mergedEntries(m: Model): CatalogEntry[] {
+  const seen = new Set<string>();
+  const out: CatalogEntry[] = [];
+  for (const e of m.catalog?.apps ?? []) {
+    if (seen.has(e.id)) continue;
+    seen.add(e.id);
+    out.push(entryOf(m, e.id)!);
+  }
+  return out;
+}
+
+/** ARMORY-BROWSE-1: one source that offers an app: a catalog listing, or a newer build a linked local repo has for an installed app. */
+export interface Offer { source: SourceInfo; version: string | null; localBuild: boolean }
+
+/** Every source that offers `id`, once each, newest version first: what the detail page lists under "Also offered by". */
+export function offersOf(m: Model, id: string): Offer[] {
+  const out: Offer[] = [];
+  const seen = new Set<string>();
+  const put = (o: Offer) => {
+    if (seen.has(o.source.key)) return;
+    seen.add(o.source.key);
+    out.push(o);
+  };
+  for (const e of m.catalog?.apps ?? []) if (e.id === id) put({ source: sourceOf(e), version: e.version ?? null, localBuild: false });
+  for (const b of m.catalog?.localBuilds?.[id] ?? []) put({ source: sourceOf({ source: b.source, fromLocalRepo: b.fromLocalRepo }), version: b.version ?? null, localBuild: true });
+  return out.map((o, i) => ({ o, i })).sort((a, b) => newerThan(b.o.version, a.o.version) || a.i - b.i).map((x) => x.o);
+}
+
+/** ARMORY-BROWSE-1: the newest compatible build a linked local repo offers for installed app `id` (same id, local newer), or null. */
+function localNewer(m: Model, id: string): { version: string; source: string } | null {
+  const builds = (m.catalog?.localBuilds?.[id] ?? []).filter((b) => b.newer && b.version && !b.unavailable && b.compat?.status !== "needs");
+  builds.sort((a, b) => compareVersions(b.version!, a.version!));
+  return builds[0] ? { version: builds[0].version!, source: builds[0].source } : null;
+}
+
 /** A row of the Browse page. */
 export interface Shelf { key: string; title: string; ids: string[] }
+/** ARMORY-BROWSE-1: one source's section: its apps, or a short hint when it has none. */
+export interface BrowseSection extends Shelf { kind: SourceKind; hint: string | null }
 export interface BrowseView {
   /** The hero: the first app of the featured row (null when nothing is listed). */
   hero: string | null;
   /** The featured row beside the hero. */
   featured: string[];
-  /** The rows by category; without categories, by source. */
-  shelves: Shelf[];
+  /** ARMORY-BROWSE-1: one section per source: each paired PC, each local repo, then the remote catalogs. */
+  sections: BrowseSection[];
   /** A search or a filter is on: the flat results instead of the rows. */
   results: string[] | null;
   /** How many apps the filter leaves (before the search). */
@@ -77,8 +129,6 @@ export interface BrowseFilter { query: string; source: string | null }
 export const HERO_MIN = 3;
 /** How many apps the featured row shows. */
 export const FEATURED_MAX = 6;
-/** The row of apps whose catalog names no category, when other apps do. */
-export const OTHER_SHELF = "More apps";
 
 const installedIds = (m: Model) => new Set(m.installed.filter((a) => a.state !== "absent").map((a) => a.id));
 
@@ -93,33 +143,46 @@ function featuredOf(m: Model, apps: CatalogEntry[]): string[] {
     .map((x) => x.e.id);
 }
 
-/** The rows. With categories: one row per category (catalog order), the rest in "More apps". Without any: one row per source. */
-function shelvesOf(apps: CatalogEntry[]): Shelf[] {
-  const cat = (e: CatalogEntry) => e.category?.trim() || null;
-  const rows = new Map<string, Shelf>();
-  const put = (key: string, title: string, id: string) => {
-    const r = rows.get(key) ?? { key, title, ids: [] };
-    r.ids.push(id);
-    rows.set(key, r);
-  };
-  if (apps.some(cat)) {
-    for (const e of apps) {
-      const c = cat(e);
-      put(c ? `cat:${c.toLowerCase()}` : "cat:", c ?? OTHER_SHELF, e.id);
-    }
-    const other = rows.get("cat:");
-    rows.delete("cat:");
-    return other ? [...rows.values(), other] : [...rows.values()];
-  }
-  for (const e of apps) {
-    const s = sourceOf(e);
-    put(`src:${s.key}`, s.kind === "local" ? `Built on this machine · ${s.label}` : `From ${s.label}`, e.id);
-  }
-  return [...rows.values()];
+/** ARMORY-BROWSE-1: the hint of a source with no apps. */
+export const EMPTY_PC = "No apps from this PC yet. Apps in its My apps show here.";
+export const emptyRepoHint = (name: string): string => `Nothing published to ${name} yet.`;
+export const EMPTY_REMOTE = "This catalog lists no apps yet.";
+
+const ORDER: Record<SourceKind, number> = { pc: 0, local: 1, github: 2, web: 2, file: 2 };
+
+/** ARMORY-BROWSE-1: a section's title: "Your PC · Desk PC", "Local repo · Dev", "GitHub · apps-repo", "From apps.example.org". */
+function sectionTitle(m: Model, s: SourceInfo): string {
+  if (s.kind === "pc") return `Your PC · ${m.catalog?.pc?.find((p) => p.source === s.key)?.name || s.short}`;
+  if (s.kind === "local") return `Local repo · ${s.label}`;
+  if (s.kind === "github") return s.label;
+  return `From ${s.label}`;
 }
 
-export function browseView(m: Model, f: BrowseFilter): BrowseView {
-  const all = m.catalog?.apps ?? [];
+/** ARMORY-BROWSE-1: the sections. Every paired PC and every local repo has one even when it offers nothing (it shows a hint then),
+ *  so a source never silently disappears; each app sits in the section of the source whose version Browse shows. */
+function sectionsOf(m: Model, apps: CatalogEntry[], repos: LocalRepo[] | null | undefined, only: string | null): BrowseSection[] {
+  const out = new Map<string, BrowseSection>();
+  const add = (s: SourceInfo, hint: string | null): BrowseSection => {
+    let sec = out.get(s.key);
+    if (!sec) {
+      sec = { key: s.key, kind: s.kind, title: sectionTitle(m, s), ids: [], hint };
+      out.set(s.key, sec);
+    }
+    return sec;
+  };
+  for (const p of m.catalog?.pc ?? []) if (!p.unpaired) add(sourceOf({ source: p.source, fromPc: true }), !p.online && (p.stale || p.error) ? PC_OFFLINE : EMPTY_PC);
+  for (const r of repos ?? []) add(sourceOf({ source: `local:${r.name}`, fromLocalRepo: true }), emptyRepoHint(r.name));
+  for (const e of apps) {
+    const s = sourceOf(e);
+    add(s, s.kind === "local" ? emptyRepoHint(s.label) : s.kind === "pc" ? EMPTY_PC : EMPTY_REMOTE).ids.push(e.id);
+  }
+  const all = [...out.values()].map((s, i) => ({ s, i })).sort((a, b) => ORDER[a.s.kind] - ORDER[b.s.kind] || a.i - b.i).map((x) => x.s);
+  return only ? all.filter((s) => s.key === only) : all;
+}
+
+/** `repos`: the linked local repos (each gets a section even when empty); without them only the repos that list an app show. */
+export function browseView(m: Model, f: BrowseFilter, repos?: LocalRepo[] | null): BrowseView {
+  const all = mergedEntries(m);
   const bySource = f.source ? all.filter((e) => sourceOf(e).key === f.source) : all;
   const searching = f.query.trim().length > 0;
   const found = searching ? bySource.filter((e) => matches(m, e, f.query)) : bySource;
@@ -127,7 +190,7 @@ export function browseView(m: Model, f: BrowseFilter): BrowseView {
   return {
     hero: searching || bySource.length < HERO_MIN ? null : (featured[0] ?? null),
     featured: searching || bySource.length < HERO_MIN ? [] : featured,
-    shelves: searching ? [] : shelvesOf(bySource),
+    sections: searching || !m.catalog ? [] : sectionsOf(m, bySource, repos, f.source),
     results: searching ? found.map((e) => e.id) : null,
     total: bySource.length,
   };
@@ -137,7 +200,8 @@ export function browseView(m: Model, f: BrowseFilter): BrowseView {
 export type CardAction =
   | { kind: "get" }
   | { kind: "open" }
-  | { kind: "update"; version: string }
+  /** `source`: ARMORY-BROWSE-1, the newer version is a build of a linked local repo (its page offers "Update x (local build)"). */
+  | { kind: "update"; version: string; source?: string }
   | { kind: "working"; text: string }
   | { kind: "retry" }
   | { kind: "none"; text: string };
@@ -149,6 +213,9 @@ export function cardAction(m: Model, id: string): CardAction {
   if (v.kind === "failed") return { kind: "retry" };
   if (v.kind === "installed") {
     const newer = availableOf(m, id);
+    // ARMORY-BROWSE-1: the local-repo compare rule: same id, a local build newer than what is offered elsewhere -> Update.
+    const local = localNewer(m, id);
+    if (local && (!newer || compareVersions(local.version, newer) > 0)) return { kind: "update", version: local.version, source: local.source };
     return newer ? { kind: "update", version: newer } : { kind: "open" };
   }
   if (v.kind === "incompatible") return { kind: "none", text: v.needs ?? "Not compatible" };

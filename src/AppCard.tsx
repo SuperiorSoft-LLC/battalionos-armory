@@ -2,12 +2,10 @@
 // ARMORY-UI-1: the store's app cards. Each shows the big icon, the name, the publisher, one line about the app, where it comes
 // from and its one button (Get, or Open / Update when installed). Tapping the card (not the button) opens the app's page.
 import { labelOf, type Model } from "./store";
-import { sourceOf } from "./catalogView";
+import { entryOf, sourceOf } from "./catalogView";
 import { AppTile, CardButton, SourceBadge, type ArmoryActions } from "./parts";
 
 export interface CardProps { m: Model; id: string; a: ArmoryActions; details: (id: string) => void }
-
-const entryOf = (m: Model, id: string) => m.catalog?.apps.find((c) => c.id === id);
 
 /** The card of a row: a tall tile, the size of a store shelf card. `compact` is the phone's narrower tile. */
 export function ShelfCard({ m, id, a, details, compact }: CardProps & { compact?: boolean }) {
@@ -26,11 +24,11 @@ export function ShelfCard({ m, id, a, details, compact }: CardProps & { compact?
         {!compact && <span className="line-clamp-2 min-h-8 text-xs text-muted-foreground">{e?.summary || " "}</span>}
       </button>
       {compact ? (
-        <CardButton m={m} id={id} a={a} className="mt-auto w-full" />
+        <CardButton m={m} id={id} a={a} details={details} className="mt-auto w-full" />
       ) : (
         <div className="mt-auto flex min-w-0 items-center justify-between gap-2">
           {e ? <SourceBadge s={sourceOf(e)} short className="min-w-0" /> : <span />}
-          <CardButton m={m} id={id} a={a} />
+          <CardButton m={m} id={id} a={a} details={details} />
         </div>
       )}
     </article>
@@ -61,7 +59,7 @@ export function HeroCard({ m, id, a, details, phone }: CardProps & { phone?: boo
         {e?.summary && <p className={`line-clamp-2 max-w-prose ${phone ? "text-sm" : "text-base"}`}>{e.summary}</p>}
       </div>
       <div className="relative flex flex-wrap items-center gap-2">
-        <CardButton m={m} id={id} a={a} size={phone ? "default" : "lg"} className={phone ? "flex-1" : "min-w-28"} />
+        <CardButton m={m} id={id} a={a} details={details} size={phone ? "default" : "lg"} className={phone ? "flex-1" : "min-w-28"} />
         <button type="button" className="rounded-full px-3 py-1.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground" onClick={() => details(id)} aria-label={`Open ${name} page`}>
           Details
         </button>
@@ -86,7 +84,7 @@ export function WideCard({ m, id, a, details }: CardProps) {
           {e && <SourceBadge s={sourceOf(e)} className="mt-0.5" />}
         </span>
       </button>
-      <CardButton m={m} id={id} a={a} />
+      <CardButton m={m} id={id} a={a} details={details} />
     </article>
   );
 }

@@ -7,7 +7,7 @@
 import { ArrowLeft, ExternalLink, ShieldCheck } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Button, ConfirmBlock, RefusalBanner } from "../vendor/kit";
-import { permissionText, sizeText, sourceOf, trustText, type SourceInfo } from "./catalogView";
+import { entryOf, offersOf, permissionText, sizeText, sourceOf, trustText, type SourceInfo } from "./catalogView";
 import { appView, availableOf, channelNoteOf, channelsOf, channelText, labelOf, previousOf, type AppView, type Model } from "./store";
 import type { CatalogEntry } from "./types";
 import { AppTile, ChannelPicker, OpError, Progress, SourceBadge, StateChip, useFolderInstall, VERB, type ArmoryActions, type FolderActions } from "./parts";
@@ -19,7 +19,7 @@ export interface DetailProps { m: Model; id: string; a: ArmoryActions; back: () 
 /** Everything the page knows about one app, read once from the model (the views only read it). */
 export function useDetail({ m, id, a, folder }: DetailProps) {
   const inst = m.installed.find((x) => x.id === id);
-  const entry = m.catalog?.apps.find((c) => c.id === id);
+  const entry = entryOf(m, id);
   const v = appView(m, id);
   const op = m.ops[id];
   const note = channelText(channelNoteOf(m, id));
@@ -205,6 +205,28 @@ export function Permissions({ d }: { d: Detail }) {
   );
 }
 
+/** ARMORY-BROWSE-1: the other sources that offer this app (Browse shows it once, as its newest version), each with its version. */
+export function AlsoOffered({ d }: { d: Detail }) {
+  const others = offersOf(d.m, d.id).filter((o) => o.source.key !== d.source?.key);
+  if (!others.length) return null;
+  return (
+    <div className="flex flex-col gap-1" data-also-offered={d.id}>
+      <span className="text-xs font-medium text-muted-foreground">Also offered by</span>
+      <ul className="flex flex-col gap-1">
+        {others.map((o) => (
+          <li key={o.source.key} className="flex min-w-0 items-center justify-between gap-2" data-offer={o.source.key}>
+            <SourceBadge s={o.source} className="!text-xs" />
+            <span className="shrink-0 font-mono text-xs text-muted-foreground">
+              {o.version ?? "version unknown"}
+              {o.localBuild ? " · local build" : ""}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 /** Where the app comes from and why it can be trusted. */
 export function Trust({ d }: { d: Detail }) {
   const { source, inst, id } = d;
@@ -217,6 +239,7 @@ export function Trust({ d }: { d: Detail }) {
         {trustText(source ?? { key: "", kind: "web", label: "", short: "" }, local?.signing)}
       </p>
       {local && <span className="truncate font-mono text-xs text-muted-foreground" title={local.path}>From {local.path}</span>}
+      <AlsoOffered d={d} />
       {/* APP-COMPAT-1: where the installed version came from, and an app that declares no compatibility (legacy). */}
       {originText(d.m, id) && <span className="text-xs text-muted-foreground" data-origin={id}>Installed from {originText(d.m, id)}</span>}
       {isLegacy(inst?.compat ?? d.entry?.compat) && <span className="text-xs text-muted-foreground/70" data-no-compat-info={id}>{NO_COMPAT_INFO}</span>}

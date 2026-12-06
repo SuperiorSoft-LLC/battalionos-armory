@@ -230,7 +230,9 @@ export function SourceBadge({ s, className, short }: { s: SourceInfo; className?
 }
 
 /** A card's one button: Get, Open, Update, a running action's stage, Retry, or why it cannot be installed. */
-export function CardButton({ m, id, a, size = "sm", className }: { m: Model; id: string; a: ArmoryActions; size?: "sm" | "default" | "lg"; className?: string }) {
+/** `details`: ARMORY-BROWSE-1, a newer local build is installed from the app's page ("Update x (local build: <repo>)", with its one-time
+ *  trust confirm), so the card's Update opens that page. */
+export function CardButton({ m, id, a, size = "sm", className, details }: { m: Model; id: string; a: ArmoryActions; size?: "sm" | "default" | "lg"; className?: string; details?: (id: string) => void }) {
   const act = cardAction(m, id);
   const name = labelOf(m, id);
   const pill = `rounded-full px-4 ${className ?? ""}`;
@@ -249,7 +251,7 @@ export function CardButton({ m, id, a, size = "sm", className }: { m: Model; id:
       );
     case "update":
       return (
-        <Button size={size} className={pill} onClick={() => a.update(id)} aria-label={`Update ${name} to ${act.version}`}>
+        <Button size={size} className={pill} onClick={() => (act.source ? (details ? details(id) : a.updateLocal?.(id, act.source)) : a.update(id))} aria-label={`Update ${name} to ${act.version}`} data-local-source={act.source}>
           Update
         </Button>
       );

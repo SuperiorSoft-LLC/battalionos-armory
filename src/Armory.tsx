@@ -230,6 +230,11 @@ export function Armory({ m, a, osRow, repos, folder, pc, route }: { m: Model; a:
   }, [route?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   // ARMORY-UI-1: the search and the source filter belong here (one owner), so a visit to an app page keeps them.
   const [filter, setFilter] = useState<BrowseFilter>({ query: "", source: null });
+  // ARMORY-BROWSE-1: Browse gives each linked local repo its section (an empty one shows a hint), read again with the catalog.
+  const [repoList, setRepoList] = useState<LocalRepo[] | null>(null);
+  useEffect(() => {
+    repos?.list().then(setRepoList, () => setRepoList(null));
+  }, [m.catalog]); // eslint-disable-line react-hooks/exhaustive-deps
   const phone = useLayout() === "phone";
   const off = offline(m);
   const installed = desktopIds(m);
@@ -289,7 +294,7 @@ export function Armory({ m, a, osRow, repos, folder, pc, route }: { m: Model; a:
               {pc && <TabsTrigger className={TAB} value="pc">Your PC</TabsTrigger>}
             </TabsList>
             <TabsContent value="browse" className="mt-4 min-w-0">
-              <BrowseView m={m} a={aa} filter={filter} setFilter={setFilter} details={setPage} />
+              <BrowseView m={m} a={aa} filter={filter} setFilter={setFilter} details={setPage} repos={repoList} />
             </TabsContent>
             <TabsContent value="installed" className="mx-auto mt-3 flex w-full max-w-3xl flex-col gap-3">
               {folder && <InstallFromFolder m={m} f={folder} />}

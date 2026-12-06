@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // ARMORY-UI-1: Browse, drawn as a store (desktop width). A big search bar, the source filter, a featured banner with the top picks
-// beside it, then a row of cards per category (per source when the catalog names no category). A search shows the matching
-// apps as wide cards instead. Its phone sibling is Browse.phone.tsx; the state is the same (catalogView.ts).
+// beside it, then the apps. A search shows the matching apps as wide cards instead. Its phone sibling is Browse.phone.tsx; the
+// state is the same (catalogView.ts).
+// ARMORY-BROWSE-1: the apps are one section per source (each paired PC, each local repo, then the remote catalogs), each a row of
+// cards; an app several sources list shows once; an empty source shows a short hint.
 import type { ReactNode } from "react";
 import { browseView } from "./catalogView";
 import { HeroCard, ShelfCard, WideCard } from "./AppCard";
-import { browseState, SearchBar, SourceFilter, type BrowseProps } from "./browseParts";
+import { browseState, SearchBar, SectionHeading, SectionHint, SourceFilter, type BrowseProps } from "./browseParts";
 
 /** One horizontal row of cards with its title and how many apps it holds. */
 export function ShelfRow({ title, ids, children }: { title: string; ids: string[]; children: (id: string) => ReactNode }) {
@@ -21,9 +23,9 @@ export function ShelfRow({ title, ids, children }: { title: string; ids: string[
 }
 
 export function Browse(p: BrowseProps) {
-  const { m, a, filter, setFilter, details } = p;
-  const v = browseView(m, filter);
-  const state = browseState({ m, a, filter, setFilter, empty: v.results ? v.results.length === 0 : v.total === 0 });
+  const { m, a, filter, setFilter, details, repos } = p;
+  const v = browseView(m, filter, repos);
+  const state = browseState({ m, a, filter, setFilter, empty: v.results ? v.results.length === 0 : v.total === 0, sections: v.sections.length });
   const picks = v.featured.filter((id) => id !== v.hero).slice(0, 3);
   return (
     <div data-browse className="mx-auto flex w-full max-w-6xl flex-col gap-5">
@@ -58,10 +60,19 @@ export function Browse(p: BrowseProps) {
                 )}
               </div>
             )}
-            {v.shelves.map((s) => (
-              <ShelfRow key={s.key} title={s.title} ids={s.ids}>
-                {(id) => <ShelfCard key={id} m={m} id={id} a={a} details={details} />}
-              </ShelfRow>
+            {v.sections.map((s) => (
+              <section key={s.key} aria-label={s.title} data-section={s.key} data-source-kind={s.kind} className="flex min-w-0 flex-col gap-3">
+                <SectionHeading s={s} />
+                {s.ids.length ? (
+                  <div className="-mx-1 flex snap-x gap-3 overflow-x-auto px-1 pb-2">
+                    {s.ids.map((id) => (
+                      <ShelfCard key={id} m={m} id={id} a={a} details={details} />
+                    ))}
+                  </div>
+                ) : (
+                  <SectionHint s={s} />
+                )}
+              </section>
             ))}
           </>
         ))}
