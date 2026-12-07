@@ -3,11 +3,13 @@
 // report progress, the BattalionOS row. Nothing here touches a disk or a network.
 import type { ArmoryApi, PcApi } from "./api";
 import type { OsUpdateInfo } from "./osUpdate";
-import type { ArmoryProgress, ArmoryRoute, Catalog, CatalogEntry, InstalledApp, LocalRepo, NoticesState, PcListing } from "./types";
+import type { ArmoryProgress, ArmoryRoute, Catalog, CatalogEntry, InstalledApp, InstalledTool, LocalRepo, NoticesState, PcListing } from "./types";
 
 export interface LocalOptions {
   catalog?: Catalog;
   installed?: InstalledApp[];
+  /** ARMORY-TOOLONLY-1: the tools of the apps, listed while their app is installed. */
+  tools?: InstalledTool[];
   os?: OsUpdateInfo;
   /** ms per progress step (0 in tests). */
   stepMs?: number;
@@ -127,6 +129,7 @@ export function localArmory(o: LocalOptions = {}): ArmoryApi & { calls: string[]
   return {
     calls,
     listApps: async () => (calls.push("list"), installed.map((a) => ({ ...a }))),
+    tools: async () => (o.tools ?? []).filter((t) => installed.some((a) => a.id === t.app)),
     catalog: async () => (calls.push("catalog"), catalogNow()),
     install: async (id) => {
       calls.push(`install ${id}`);

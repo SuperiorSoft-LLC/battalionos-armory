@@ -6,7 +6,7 @@
 // ARMORY-BROWSE-1: Browse merges every linked source into one view, in sections (each paired PC, each local repo, then the remote
 // catalogs); an app several sources list shows once, as its newest version, the others under Details.
 import type { CatalogEntry, LocalRepo } from "./types";
-import { appView, availableOf, compareVersions, labelOf, type Model } from "./store";
+import { appView, availableOf, compareVersions, isToolOnly, labelOf, type Model } from "./store";
 import { PC_OFFLINE } from "./pcLink";
 
 export type SourceKind = "github" | "local" | "pc" | "web" | "file";
@@ -216,7 +216,9 @@ export function cardAction(m: Model, id: string): CardAction {
     // ARMORY-BROWSE-1: the local-repo compare rule: same id, a local build newer than what is offered elsewhere -> Update.
     const local = localNewer(m, id);
     if (local && (!newer || compareVersions(local.version, newer) > 0)) return { kind: "update", version: local.version, source: local.source };
-    return newer ? { kind: "update", version: newer } : { kind: "open" };
+    if (newer) return { kind: "update", version: newer };
+    // ARMORY-TOOLONLY-1: tools only: there is nothing to open.
+    return isToolOnly(m, id) ? { kind: "none", text: "Installed" } : { kind: "open" };
   }
   if (v.kind === "incompatible") return { kind: "none", text: v.needs ?? "Not compatible" };
   if (v.kind === "unavailable") return { kind: "none", text: "Not available" };

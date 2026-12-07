@@ -8,9 +8,9 @@ import { ArrowLeft, ExternalLink, ShieldCheck } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Button, ConfirmBlock, RefusalBanner } from "../vendor/kit";
 import { entryOf, offersOf, permissionText, sizeText, sourceOf, trustText, type SourceInfo } from "./catalogView";
-import { appView, availableOf, channelNoteOf, channelsOf, channelText, labelOf, previousOf, type AppView, type Model } from "./store";
+import { appView, availableOf, channelNoteOf, channelsOf, channelText, isToolOnly, labelOf, previousOf, toolsOf, type AppView, type Model } from "./store";
 import type { CatalogEntry } from "./types";
-import { AppTile, ChannelPicker, OpError, Progress, SourceBadge, StateChip, useFolderInstall, VERB, type ArmoryActions, type FolderActions } from "./parts";
+import { AppTile, ChannelPicker, OpError, Progress, SourceBadge, StateChip, ToolBadge, useFolderInstall, VERB, type ArmoryActions, type FolderActions } from "./parts";
 import { isLegacy, NO_COMPAT_INFO, originText, plainUpdateShown } from "./compat";
 import { BackToReleaseButton, LocalUpdateButton, NeedsChip, TrustConfirm } from "./compatParts";
 
@@ -54,7 +54,7 @@ export function PrimaryActions({ d, wide }: { d: Detail; wide?: boolean }) {
           Retry
         </Button>
       )}
-      {v.kind === "installed" && !busy && (
+      {v.kind === "installed" && !busy && !isToolOnly(d.m, id) && (
         <Button size="lg" variant={newer && !note ? "secondary" : "default"} className={big} onClick={() => a.open(id)}>
           Open
         </Button>
@@ -179,6 +179,27 @@ export function WhatsNew({ d }: { d: Detail }) {
   );
 }
 
+/** ARMORY-TOOLONLY-1: what a tools-only app installs: each command or MCP server on the BattalionOS Path. */
+export function Tools({ d }: { d: Detail }) {
+  if (!isToolOnly(d.m, d.id)) return null;
+  const tools = toolsOf(d.m, d.id);
+  return (
+    <Section title="Tools">
+      {tools.length > 0 && (
+        <ul className="flex flex-col gap-1.5">
+          {tools.map((t) => (
+            <li key={`${t.kind}:${t.name}`} className="flex min-w-0 items-center justify-between gap-2 text-sm" data-tool={t.name}>
+              <span className="truncate font-mono">{t.name}</span>
+              <span className="shrink-0 text-xs text-muted-foreground">{t.kind === "mcp" ? "MCP server" : "Command"}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="text-sm text-muted-foreground">Available on the BattalionOS Path.</p>
+    </Section>
+  );
+}
+
 /** The permissions the catalog lists, in plain words. */
 export function Permissions({ d }: { d: Detail }) {
   const perms = d.entry?.permissions;
@@ -288,6 +309,7 @@ export function DetailHeader({ d, phone }: { d: Detail; phone?: boolean }) {
         <span className="truncate text-sm text-primary">{entry?.publisher || "Unknown publisher"}</span>
         <span className="flex flex-wrap items-center gap-2">
           <StateChip m={m} id={id} />
+          <ToolBadge m={m} id={id} />
         </span>
       </div>
     </div>
@@ -317,6 +339,7 @@ export function AppDetail(p: DetailProps) {
         <div className="flex min-w-0 flex-col gap-6">
           <Screenshots d={d} />
           <About d={d} />
+          <Tools d={d} />
           <WhatsNew d={d} />
         </div>
         <aside className="flex flex-col gap-6 rounded-2xl border bg-card p-4 lg:self-start">

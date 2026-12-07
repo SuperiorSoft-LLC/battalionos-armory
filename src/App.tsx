@@ -21,6 +21,8 @@ export function App({ api }: { api: ArmoryApi }) {
     } catch (e) {
       dispatch({ type: "installed-failed", error: errText(e) });
     }
+    // ARMORY-TOOLONLY-1: an OS that cannot list tools leaves the list empty; that is no error of the page.
+    void api.tools?.().then((tools) => dispatch({ type: "tools-loaded", tools }), () => {});
   }, [api]);
   const loadCatalog = useCallback(async () => {
     dispatch({ type: "catalog-loading" });

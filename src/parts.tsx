@@ -8,7 +8,7 @@ import { Button, Chip, ProgressLine, RefusalBanner, Select, SelectContent, Selec
 import { AppIcon } from "./AppIcon";
 import type { ArmoryOp, FolderRequest, FolderResult } from "./types";
 import { OS_ROW } from "./osUpdate";
-import { appView, availableOf, folderProgressId, iconOf, labelOf, pendingOf, progressOf, waitText, type Model } from "./store";
+import { appView, availableOf, folderProgressId, iconOf, isToolOnly, labelOf, pendingOf, progressOf, waitText, type Model } from "./store";
 import { cardAction, type SourceInfo } from "./catalogView";
 
 export interface ArmoryActions {
@@ -225,6 +225,16 @@ export function SourceBadge({ s, className, short }: { s: SourceInfo; className?
     <span className={`inline-flex max-w-full min-w-0 items-center gap-1 text-[11px] text-muted-foreground ${className ?? ""}`} title={`${s.label} (${s.key})`}>
       <Icon className="size-3 shrink-0" aria-hidden />
       <span className="truncate">{short ? s.short : s.label}</span>
+    </span>
+  );
+}
+
+/** ARMORY-TOOLONLY-1: the small "Tool" badge of an app that ships tools only. */
+export function ToolBadge({ m, id }: { m: Model; id: string }) {
+  if (!isToolOnly(m, id)) return null;
+  return (
+    <span className="ml-1.5 inline-block shrink-0 rounded-full border px-1.5 align-middle text-[10px] font-medium text-muted-foreground" data-tool-badge={id}>
+      Tool
     </span>
   );
 }

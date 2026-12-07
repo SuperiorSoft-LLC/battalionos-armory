@@ -14,7 +14,7 @@ import { YourPc } from "./YourPc";
 import { pcInstallText, type RouteEffect } from "./pcLink";
 import { personalIds, SHARE_TEXT, SHARE_URL } from "./personal";
 import { confirmText, osRowActions, OS_ROW, type OsPhase, type OsUpdateInfo } from "./osUpdate";
-import { appView, availableOf, desktopIds, iconOf, labelOf, offline, pendingOf, progressOf, type Model } from "./store";
+import { appView, availableOf, desktopIds, iconOf, isToolOnly, labelOf, offline, pendingOf, progressOf, type Model } from "./store";
 import type { BrowseFilter } from "./catalogView";
 import { Browse } from "./Browse";
 import { BrowsePhone } from "./Browse.phone";
@@ -163,7 +163,7 @@ function InstalledRow({ m, id, a, details }: { m: Model; id: string; a: ArmoryAc
           {inst?.personal && <Chip tone="neutral">Personal</Chip>}
           {inst?.local && <Chip tone="neutral">Local</Chip>}
           {/* A plain "Installed" chip says no more than Open does; running, the update badge, progress and failure still show. */}
-          {!(v.kind === "installed" && !v.running && !newer && !pendingOf(m, id) && !op) && <StateChip m={m} id={id} />}
+          {!(v.kind === "installed" && !isToolOnly(m, id) && !v.running && !newer && !pendingOf(m, id) && !op) && <StateChip m={m} id={id} />}
           {!busy && <NeedsChip m={m} id={id} />}
           {!busy && plainUpdateShown(m, id, newer) && (
             <Button size="xs" onClick={() => a.update(id)} aria-label={`Update ${name}`}>
@@ -171,7 +171,7 @@ function InstalledRow({ m, id, a, details }: { m: Model; id: string; a: ArmoryAc
             </Button>
           )}
           <LocalUpdateButton m={m} id={id} a={a} />
-          {v.kind === "installed" && !busy && (
+          {v.kind === "installed" && !busy && !isToolOnly(m, id) && (
             <Button size="xs" variant="outline" onClick={() => a.open(id)} aria-label={`Open ${name}`}>
               Open
             </Button>
@@ -465,9 +465,11 @@ export function MyApps({ m, a, details }: { m: Model; a: ArmoryActions; details:
               trailing={
                 <span className="flex flex-wrap items-center gap-1">
                   <StateChip m={m} id={id} />
-                  <Button size="xs" onClick={() => a.open(id)} aria-label={`Open ${labelOf(m, id)}`}>
-                    Open
-                  </Button>
+                  {!isToolOnly(m, id) && (
+                    <Button size="xs" onClick={() => a.open(id)} aria-label={`Open ${labelOf(m, id)}`}>
+                      Open
+                    </Button>
+                  )}
                   <Button size="xs" variant="outline" onClick={() => details(id)} aria-label={`Open ${labelOf(m, id)} page`}>
                     Details
                   </Button>

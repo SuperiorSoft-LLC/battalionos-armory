@@ -4,7 +4,7 @@
 // own commands. Folders and files are picked with the OS's pickers (`os_pick_folder` / `os_pick_file`, `files.user`). The OS
 // tells this page about progress, changed apps and its own update as `os_armory_*` events.
 import { connect, frameTransport, type Transport } from "@battalionos/app-api";
-import type { ArmoryProgress, ArmoryRoute, Catalog, FolderRequest, FolderResult, InstalledApp, LocalRepo, NoticesState, NotReady, PcSourcesInfo, TrustAsk } from "./types";
+import type { ArmoryProgress, ArmoryRoute, Catalog, FolderRequest, FolderResult, InstalledApp, InstalledTool, LocalRepo, NoticesState, NotReady, PcSourcesInfo, TrustAsk } from "./types";
 import type { OsUpdateInfo } from "./osUpdate";
 
 /** SOURCES-LIVE-1: what the OS says changed in where apps come from (`os_sources_changed`). */
@@ -49,6 +49,8 @@ export interface PcApi {
 export interface ArmoryApi {
   listApps(): Promise<InstalledApp[]>;
   catalog(): Promise<Catalog>;
+  /** ARMORY-TOOLONLY-1: the tools installed apps put on the BattalionOS Path. An OS before bos.tools refuses it. */
+  tools?(): Promise<InstalledTool[]>;
   install(id: string, channel?: string): Promise<void>;
   /** `now` = "Update now" (the app checkpoints at once). A running app that did not get ready in time answers NotReady. */
   update(id: string, now?: boolean): Promise<NotReady | undefined>;
@@ -106,6 +108,7 @@ export function armoryOver(t: Transport, pick: { folder(title: string): Promise<
   };
   return {
     listApps: () => call("os_armory_list"),
+    tools: async () => (await call<{ tools: InstalledTool[] }>("os_cap_call", { cmd: "tools.list", args: {} })).tools,
     catalog: async () => normalizeCatalog(await call<Catalog>("os_armory_catalog")),
     install: async (app, channel) => void (await call("os_armory_install", { app, ...(channel ? { channel } : {}) })),
     update: async (app, now) => {

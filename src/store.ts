@@ -2,7 +2,7 @@
 // The Armory's state, pure so every app state, offline and failed install are tested without a window (ported from the OS shell's
 // store.ts: the Armory's part of it). One owner: the model; the views only read it through the selectors below. Nothing here names
 // an app.
-import type { AppStateName, ArmoryOp, ArmoryProgress, Catalog, InstalledApp, NotReady, TrustAsk } from "./types";
+import type { AppStateName, ArmoryOp, ArmoryProgress, Catalog, InstalledApp, InstalledTool, NotReady, TrustAsk } from "./types";
 
 export type InstallPhase = { kind: "installing" } | { kind: "failed"; error: string };
 /** An update, rollback or remove of this session: running, or failed with the text the Armory gave (Retry runs it again). */
@@ -11,6 +11,8 @@ export type OpPhase = { kind: "working"; op: ArmoryOp } | { kind: "failed"; op: 
 export interface Model {
   loaded: boolean;
   installed: InstalledApp[];
+  /** ARMORY-TOOLONLY-1: the tools on the BattalionOS Path (empty when the OS cannot list them). */
+  tools: InstalledTool[];
   listError: string | null;
   catalog: Catalog | null;
   /** The catalog could not be read at all (no cache either). */
@@ -24,11 +26,12 @@ export interface Model {
   trustAsks: Record<string, TrustAsk>;
 }
 
-export const initial: Model = { loaded: false, installed: [], listError: null, catalog: null, catalogError: null, catalogLoading: false, installs: {}, ops: {}, progress: {}, trustAsks: {} };
+export const initial: Model = { loaded: false, installed: [], tools: [], listError: null, catalog: null, catalogError: null, catalogLoading: false, installs: {}, ops: {}, progress: {}, trustAsks: {} };
 
 export type Action =
   | { type: "installed-loaded"; apps: InstalledApp[] }
   | { type: "installed-failed"; error: string }
+  | { type: "tools-loaded"; tools: InstalledTool[] }
   | { type: "catalog-loading" }
   | { type: "catalog-loaded"; catalog: Catalog }
   | { type: "catalog-failed"; error: string }
@@ -53,6 +56,8 @@ export function reduce(m: Model, a: Action): Model {
   switch (a.type) {
     case "installed-loaded":
       return { ...m, loaded: true, installed: a.apps, listError: null };
+    case "tools-loaded":
+      return { ...m, tools: a.tools };
     case "installed-failed":
       return { ...m, loaded: true, listError: a.error };
     case "catalog-loading":
@@ -148,6 +153,11 @@ export function appView(m: Model, id: string): AppView {
 
 /** The installed apps (any state but absent and being removed): the Installed tab. */
 export const desktopIds = (m: Model): string[] => m.installed.filter((a) => a.state !== "absent" && a.state !== "removing").map((a) => a.id);
+
+/** ARMORY-TOOLONLY-1: an installed app that ships tools only. Only the OS says so, and only for installed apps. */
+export const isToolOnly = (m: Model, id: string): boolean => m.installed.some((a) => a.id === id && a.state !== "absent" && !!a.toolOnly);
+/** The tools app `id` put on the BattalionOS Path (its manifest's `cli` list on this platform). */
+export const toolsOf = (m: Model, id: string): InstalledTool[] => m.tools.filter((t) => t.app === id);
 
 /** Offline means the list is a cache, or nothing could be read. A source error beside a live list is only a warning. */
 export interface Offline { offline: boolean; reason: string | null }

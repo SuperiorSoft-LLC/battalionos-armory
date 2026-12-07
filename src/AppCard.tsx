@@ -3,7 +3,7 @@
 // from and its one button (Get, or Open / Update when installed). Tapping the card (not the button) opens the app's page.
 import { labelOf, type Model } from "./store";
 import { entryOf, sourceOf } from "./catalogView";
-import { AppTile, CardButton, SourceBadge, type ArmoryActions } from "./parts";
+import { AppTile, CardButton, SourceBadge, ToolBadge, type ArmoryActions } from "./parts";
 
 export interface CardProps { m: Model; id: string; a: ArmoryActions; details: (id: string) => void }
 
@@ -17,7 +17,10 @@ export function ShelfCard({ m, id, a, details, compact }: CardProps & { compact?
       <button type="button" className={`flex min-w-0 flex-col gap-2 rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${compact ? "items-center text-center" : "text-left"}`} onClick={() => details(id)} aria-label={`Open ${name} page`}>
         <AppTile m={m} id={id} size={compact ? "md" : "lg"} />
         <span className={`flex w-full min-w-0 flex-col ${compact ? "items-center" : ""}`}>
-          <span className="truncate text-sm font-medium">{name}</span>
+          <span className="flex max-w-full min-w-0 items-center">
+            <span className="truncate text-sm font-medium">{name}</span>
+            <ToolBadge m={m} id={id} />
+          </span>
           <span className="truncate text-xs text-muted-foreground">{e?.publisher || "Unknown publisher"}</span>
           {e && compact && <SourceBadge s={sourceOf(e)} short className="mt-0.5" />}
         </span>
@@ -52,7 +55,10 @@ export function HeroCard({ m, id, a, details, phone }: CardProps & { phone?: boo
         <div className="flex items-center gap-4">
           <AppTile m={m} id={id} size={phone ? "lg" : "xl"} />
           <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <h2 className={`truncate font-semibold ${phone ? "text-xl" : "text-3xl"}`}>{name}</h2>
+            <span className="flex min-w-0 items-center">
+              <h2 className={`truncate font-semibold ${phone ? "text-xl" : "text-3xl"}`}>{name}</h2>
+              <ToolBadge m={m} id={id} />
+            </span>
             <span className="truncate text-sm text-muted-foreground">{e?.publisher || "Unknown publisher"}</span>
           </div>
         </div>
@@ -78,7 +84,10 @@ export function WideCard({ m, id, a, details }: CardProps) {
       <button type="button" className="flex min-w-0 flex-1 items-center gap-3 rounded-xl text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50" onClick={() => details(id)} aria-label={`Open ${name} page`}>
         <AppTile m={m} id={id} size="md" />
         <span className="flex min-w-0 flex-col">
-          <span className="truncate text-sm font-medium">{name}</span>
+          <span className="flex max-w-full min-w-0 items-center">
+            <span className="truncate text-sm font-medium">{name}</span>
+            <ToolBadge m={m} id={id} />
+          </span>
           <span className="truncate text-xs text-muted-foreground">{e?.publisher || "Unknown publisher"}</span>
           {e?.summary && <span className="truncate text-xs text-muted-foreground">{e.summary}</span>}
           {e && <SourceBadge s={sourceOf(e)} className="mt-0.5" />}

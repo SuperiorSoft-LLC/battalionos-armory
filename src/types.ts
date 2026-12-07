@@ -35,7 +35,11 @@ export interface InstalledApp {
   needs?: string | null;
   /** APP-COMPAT-1: where the installed version came from. */
   origin?: Origin | null;
+  /** OS-CLI-ONLY-1: the installed version ships tools only (no window, no process): nothing to open. An older OS sends none. */
+  toolOnly?: boolean;
 }
+/** ARMORY-TOOLONLY-1: a tool on the BattalionOS Path (`tools.list`, bos.tools): `cli` a command, `mcp` an MCP server. */
+export interface InstalledTool { name: string; kind: "cli" | "mcp"; app?: string }
 /** APP-COMPAT-1: an app (or an offered version) judged against this OS. */
 export interface Compat { status: "ok" | "legacy" | "needs"; needs?: string[] }
 export interface Origin { kind: "catalog" | "local" | "pc" | "file"; source: string; version: string; integrity?: string | null; fingerprint?: string | null }
