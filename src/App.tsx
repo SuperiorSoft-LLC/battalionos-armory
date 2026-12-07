@@ -52,6 +52,8 @@ export function App({ api }: { api: ArmoryApi }) {
     // SOURCES-LIVE-1: Browse and the update marks follow the sources. The OS notices any change by itself (a repo, os.json, a
     // catalog, a feed) and tells every app page; a page that comes back into view reads them again too.
     if (api.onSourcesChanged) offs.push(api.onSourcesChanged(() => void loadCatalog()));
+    // FIX-ARMORY-REFRESH-2: under the OS the window is raised without the frame getting focus; the OS says so with its window event.
+    if (api.onWinFocus) offs.push(api.onWinFocus(look));
     const doc = (globalThis as { document?: Document }).document;
     if (doc) {
       const seen = () => doc.visibilityState === "visible" && look();

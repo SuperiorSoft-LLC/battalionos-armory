@@ -86,6 +86,10 @@ export interface ArmoryApi {
    *  remote catalog or an installed app's feed updated): the OS noticed it by itself and tells every app page the same generic
    *  `os_sources_changed` (`{what, sources, updates}`). An OS from before it never says so. */
   onSourcesChanged?(cb: (change: SourcesChange) => void): () => void;
+  /** FIX-ARMORY-REFRESH-2: one of this app's windows went to the top (WM-2 `os_win` `change: "focus"`: its taskbar entry, its title
+   *  bar, a click into it from another window). Under the OS the page is a frame in a window the shell draws, so raising it fires no
+   *  `focus` or `visibilitychange` in the page; this event is what it gets. */
+  onWinFocus?(cb: () => void): () => void;
   /** ARMORY-PC-1: Your PC. Present on every OS frame; whether the OS serves it is `armoryPc` on this app's own installed entry. */
   pc?: PcApi;
 }
@@ -150,6 +154,7 @@ export function armoryOver(t: Transport, pick: { folder(title: string): Promise<
     onChanged: (cb) => on("os_armory_changed", () => cb()),
     onOsUpdate: (cb) => on("os_armory_os_update", (m) => cb(strip(m) as unknown as OsUpdateInfo)),
     onSourcesChanged: (cb) => on("os_sources_changed", (m) => cb(strip(m) as unknown as SourcesChange)),
+    onWinFocus: (cb) => on("os_win", (m) => void (m.change === "focus" && cb())),
     pc: {
       sources: () => call("os_armory_pc_sources"),
       check: (payload) => call("os_armory_pc_pair_check", { payload }),
