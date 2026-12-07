@@ -54,6 +54,46 @@ for (const [width, Page, Store] of [["phone", AppDetailPhone, BrowsePhone], ["de
   });
 }
 
+// BOS-CATALOG-TOOLS-1: before an install the catalog entry says what a package ships.
+const listed = (more: Partial<Catalog["apps"][number]>, installed: InstalledApp[] = []): Model =>
+  reduce(reduce(initial, { type: "catalog-loaded", catalog: { ...CATALOG, apps: [{ ...entry("kit", "Kit"), ...more }] } }), { type: "installed-loaded", apps: installed });
+const SAYS = { toolOnly: true, cli: [{ name: "kit-run", kind: "cli" as const }, { name: "kit-server", kind: "mcp" as const }] };
+
+for (const [width, Page, Store] of [["phone", AppDetailPhone, BrowsePhone], ["desktop", AppDetail, Browse]] as const) {
+  describe(`a tools-only app before install at ${width} width`, () => {
+    const page = (m: Model) => render(<Page m={m} id="kit" a={actions()} back={vi.fn()} />);
+    const store = (m: Model) => render(<Store m={m} a={actions()} filter={{ query: "", source: null }} setFilter={vi.fn()} details={vi.fn()} />);
+    const tools = (c: HTMLElement) => [...c.querySelectorAll("[data-tool]")].map((t) => t.textContent);
+    it("badges its Browse card, which still offers Get", () => {
+      const { container } = store(listed(SAYS));
+      expect(container.querySelector("[data-tool-badge=kit]")).toBeTruthy();
+      expect(button("Get Kit")).toBeTruthy();
+    });
+    it("lists the tools the catalog names and says an install adds them", () => {
+      const { container } = page(listed(SAYS));
+      expect(tools(container)).toEqual(["kit-runCommand", "kit-serverMCP server"]);
+      expect(screen.getByText("Installing adds these to the BattalionOS Path.")).toBeTruthy();
+    });
+    it("shows neither when the catalog does not say (null, or an older OS)", () => {
+      for (const more of [{ toolOnly: null, cli: null }, {}]) {
+        expect(store(listed(more)).container.querySelector("[data-tool-badge]")).toBeNull();
+        cleanup();
+        expect(page(listed(more)).container.querySelector("[data-tool]")).toBeNull();
+        expect(screen.queryByText(/BattalionOS Path/)).toBeNull();
+        cleanup();
+      }
+    });
+    it("goes by the installed version once it is on the device", () => {
+      const { container } = page(listed(SAYS, [inst("kit")]));
+      expect(container.querySelector("[data-tool], [data-tool-badge]")).toBeNull();
+      expect(button("Open")).toBeTruthy();
+    });
+    it("keeps the badge while the first install downloads", () => {
+      expect(page(listed(SAYS, [inst("kit", { state: "downloading" })])).container.querySelectorAll("[data-tool]")).toHaveLength(2);
+    });
+  });
+}
+
 describe("the Armory", () => {
   it("has no Open for it in Installed, and reads its tools from the OS", async () => {
     const api = localArmory({ catalog: CATALOG, installed: [inst("kit", { toolOnly: true }), inst("writer")], tools: TOOLS });

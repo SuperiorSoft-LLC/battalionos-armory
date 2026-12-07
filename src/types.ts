@@ -88,6 +88,10 @@ export interface CatalogEntry {
   size?: number | null;
   /** The offered version's release notes. */
   notes?: string | null;
+  /** BOS-CATALOG-TOOLS-1: the offered version ships tools only; null when the feed does not say (an older OS sends none). */
+  toolOnly?: boolean | null;
+  /** BOS-CATALOG-TOOLS-1: the tools the offered version puts on the BattalionOS Path; null like `toolOnly`. */
+  cli?: Pick<InstalledTool, "name" | "kind">[] | null;
   /** APP-COMPAT-1: the offered version judged against this OS (null when its feed cannot be read; an older OS sends none). */
   compat?: Compat | null;
 }

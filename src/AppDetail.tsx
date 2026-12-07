@@ -8,7 +8,7 @@ import { ArrowLeft, ExternalLink, ShieldCheck } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Button, ConfirmBlock, RefusalBanner } from "../vendor/kit";
 import { entryOf, offersOf, permissionText, sizeText, sourceOf, trustText, type SourceInfo } from "./catalogView";
-import { appView, availableOf, channelNoteOf, channelsOf, channelText, isToolOnly, labelOf, previousOf, toolsOf, type AppView, type Model } from "./store";
+import { appView, availableOf, channelNoteOf, channelsOf, channelText, isToolOnly, labelOf, onDevice, previousOf, toolsOf, type AppView, type Model } from "./store";
 import type { CatalogEntry } from "./types";
 import { AppTile, ChannelPicker, OpError, Progress, SourceBadge, StateChip, ToolBadge, useFolderInstall, VERB, type ArmoryActions, type FolderActions } from "./parts";
 import { isLegacy, NO_COMPAT_INFO, originText, plainUpdateShown } from "./compat";
@@ -195,7 +195,7 @@ export function Tools({ d }: { d: Detail }) {
           ))}
         </ul>
       )}
-      <p className="text-sm text-muted-foreground">Available on the BattalionOS Path.</p>
+      <p className="text-sm text-muted-foreground">{onDevice(d.m, d.id) ? "Available on the BattalionOS Path." : tools.length > 0 ? "Installing adds these to the BattalionOS Path." : "Installing adds its tools to the BattalionOS Path."}</p>
     </Section>
   );
 }

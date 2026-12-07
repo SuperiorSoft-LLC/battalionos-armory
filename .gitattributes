@@ -1,0 +1,3 @@
+# ARMORY-1.3.2: scripts with a shebang must check out with LF, or vitest cannot load them on Windows.
+*.mjs text eol=lf
+*.sh text eol=lf

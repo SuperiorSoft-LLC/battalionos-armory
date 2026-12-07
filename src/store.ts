@@ -2,7 +2,7 @@
 // The Armory's state, pure so every app state, offline and failed install are tested without a window (ported from the OS shell's
 // store.ts: the Armory's part of it). One owner: the model; the views only read it through the selectors below. Nothing here names
 // an app.
-import type { AppStateName, ArmoryOp, ArmoryProgress, Catalog, InstalledApp, InstalledTool, NotReady, TrustAsk } from "./types";
+import type { AppStateName, ArmoryOp, ArmoryProgress, Catalog, CatalogEntry, InstalledApp, InstalledTool, NotReady, TrustAsk } from "./types";
 
 export type InstallPhase = { kind: "installing" } | { kind: "failed"; error: string };
 /** An update, rollback or remove of this session: running, or failed with the text the Armory gave (Retry runs it again). */
@@ -154,10 +154,28 @@ export function appView(m: Model, id: string): AppView {
 /** The installed apps (any state but absent and being removed): the Installed tab. */
 export const desktopIds = (m: Model): string[] => m.installed.filter((a) => a.state !== "absent" && a.state !== "removing").map((a) => a.id);
 
-/** ARMORY-TOOLONLY-1: an installed app that ships tools only. Only the OS says so, and only for installed apps. */
-export const isToolOnly = (m: Model, id: string): boolean => m.installed.some((a) => a.id === id && a.state !== "absent" && !!a.toolOnly);
-/** The tools app `id` put on the BattalionOS Path (its manifest's `cli` list on this platform). */
-export const toolsOf = (m: Model, id: string): InstalledTool[] => m.tools.filter((t) => t.app === id);
+/** ARMORY-BROWSE-1: newer than (1), older than (-1) or the same as (0); a known version beats an unknown one. */
+export const newerThan = (a?: string | null, b?: string | null): number => (a && b ? compareVersions(a, b) : a ? 1 : b ? -1 : 0);
+
+/** ARMORY-BROWSE-1: the entry Browse shows for `id`: of every source that lists it, the newest version (the first listed wins a
+ *  tie, which is the OS's own order). */
+export function entryOf(m: Model, id: string): CatalogEntry | undefined {
+  let best: CatalogEntry | undefined;
+  for (const e of m.catalog?.apps ?? []) if (e.id === id && (!best || newerThan(e.version, best.version) > 0)) best = e;
+  return best;
+}
+
+/** ARMORY-TOOLONLY-1: the OS's record of an app that is on this device, which then says what it ships. A fresh install that is
+ *  still downloading or verifying has nothing on disk yet, so the catalog still speaks for it. */
+export const onDevice = (m: Model, id: string): InstalledApp | undefined => m.installed.find((a) => a.id === id && !["absent", "downloading", "verifying"].includes(a.state));
+/** An app that ships tools only: what the installed version says, else (before an install) what the catalog entry says. */
+export const isToolOnly = (m: Model, id: string): boolean => {
+  const inst = onDevice(m, id);
+  return inst ? !!inst.toolOnly : entryOf(m, id)?.toolOnly === true;
+};
+/** The tools app `id` put on the BattalionOS Path, or (before an install) the ones its catalog entry says it will. */
+export const toolsOf = (m: Model, id: string): InstalledTool[] =>
+  onDevice(m, id) ? m.tools.filter((t) => t.app === id) : (entryOf(m, id)?.cli ?? []).map((t) => ({ ...t, app: id }));
 
 /** Offline means the list is a cache, or nothing could be read. A source error beside a live list is only a warning. */
 export interface Offline { offline: boolean; reason: string | null }

@@ -6,7 +6,9 @@
 // ARMORY-BROWSE-1: Browse merges every linked source into one view, in sections (each paired PC, each local repo, then the remote
 // catalogs); an app several sources list shows once, as its newest version, the others under Details.
 import type { CatalogEntry, LocalRepo } from "./types";
-import { appView, availableOf, compareVersions, isToolOnly, labelOf, type Model } from "./store";
+import { appView, availableOf, compareVersions, entryOf, isToolOnly, labelOf, newerThan, type Model } from "./store";
+
+export { entryOf };
 import { PC_OFFLINE } from "./pcLink";
 
 export type SourceKind = "github" | "local" | "pc" | "web" | "file";
@@ -58,17 +60,6 @@ export function matches(m: Model, e: CatalogEntry, query: string): boolean {
   if (!words.length) return true;
   const hay = [labelOf(m, e.id), e.id, e.publisher, e.summary, e.category, sourceOf(e).label].filter(Boolean).join(" ").toLowerCase();
   return words.every((w) => hay.includes(w));
-}
-
-/** ARMORY-BROWSE-1: newer than (1), older than (-1) or the same as (0); a known version beats an unknown one. */
-const newerThan = (a?: string | null, b?: string | null): number => (a && b ? compareVersions(a, b) : a ? 1 : b ? -1 : 0);
-
-/** ARMORY-BROWSE-1: the entry Browse shows for `id`: of every source that lists it, the newest version (the first listed wins a
- *  tie, which is the OS's own order). */
-export function entryOf(m: Model, id: string): CatalogEntry | undefined {
-  let best: CatalogEntry | undefined;
-  for (const e of m.catalog?.apps ?? []) if (e.id === id && (!best || newerThan(e.version, best.version) > 0)) best = e;
-  return best;
 }
 
 /** ARMORY-BROWSE-1: each app once (catalog order of its first listing), as the entry `entryOf` picks. */
