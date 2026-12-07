@@ -34,6 +34,13 @@ export function App({ api }: { api: ArmoryApi }) {
       dispatch({ type: "catalog-failed", error: errText(e) });
     }
   }, [api, loadInstalled]);
+  // FIX-TOOL-UPDATE-1: the passive looks (the window gets focus, the Installed tab opens) read the catalog and the feeds again, so
+  // a version published since the last look shows as an update without a reload (the OS reads remote sources only every
+  // armory.sourcesPollMs). One read at a time: a look while one runs is the same look.
+  const looking = useRef<Promise<void> | null>(null);
+  const look = useCallback(() => {
+    if (!looking.current) looking.current = loadCatalog().finally(() => void (looking.current = null));
+  }, [loadCatalog]);
 
   useEffect(() => {
     void loadInstalled();
@@ -47,12 +54,18 @@ export function App({ api }: { api: ArmoryApi }) {
     if (api.onSourcesChanged) offs.push(api.onSourcesChanged(() => void loadCatalog()));
     const doc = (globalThis as { document?: Document }).document;
     if (doc) {
-      const seen = () => doc.visibilityState === "visible" && void loadCatalog();
+      const seen = () => doc.visibilityState === "visible" && look();
       doc.addEventListener("visibilitychange", seen);
       offs.push(() => doc.removeEventListener("visibilitychange", seen));
     }
+    // FIX-TOOL-UPDATE-1: a window that stayed visible behind another one gets no visibilitychange; it gets focus.
+    const win = globalThis as { addEventListener?: Window["addEventListener"]; removeEventListener?: Window["removeEventListener"] };
+    if (win.addEventListener && win.removeEventListener) {
+      win.addEventListener("focus", look);
+      offs.push(() => win.removeEventListener!("focus", look));
+    }
     return () => offs.forEach((off) => off());
-  }, [api, loadInstalled, loadCatalog]);
+  }, [api, loadInstalled, loadCatalog, look]);
 
   // ARMORY-PC-1: Your PC, when the OS serves it to this app (it marks this Armory `armoryPc`). The OS hands over what only it can
   // catch (Connect to PC, a deep link, a scan, a PC notice, a package file) as routes, taken at the start and on each event.
@@ -171,6 +184,7 @@ export function App({ api }: { api: ArmoryApi }) {
           backToRelease,
           open: (id) => void api.open(id).catch((e) => setError(`Could not open ${id}: ${errText(e)}`)),
           reload: () => void loadCatalog(),
+          look,
         }}
       />
     </div>

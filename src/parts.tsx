@@ -32,6 +32,8 @@ export interface ArmoryActions {
   backToRelease?(id: string): void;
   open(id: string): void;
   reload(): void;
+  /** FIX-TOOL-UPDATE-1: read the catalog and the feeds again unless a read is already running (the Installed tab opened). */
+  look?(): void;
 }
 
 export const VERB: Record<ArmoryOp, string> = { install: "Install", update: "Update", rollback: "Roll back", remove: "Remove" };

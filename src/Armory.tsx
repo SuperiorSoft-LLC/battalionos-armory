@@ -283,7 +283,7 @@ export function Armory({ m, a, osRow, repos, folder, pc, route }: { m: Model; a:
         {page ? (
           <Detail m={m} id={page} a={aa} back={() => setPage(null)} folder={folder} />
         ) : (
-          <Tabs value={tab} onValueChange={setTab} className={`min-w-0 ${phone ? "p-3" : "p-4"}`}>
+          <Tabs value={tab} onValueChange={(v) => (setTab(v), v === "installed" && a.look?.())} className={`min-w-0 ${phone ? "p-3" : "p-4"}`}>
             <TabsList className={`rounded-full ${phone ? "w-full max-w-full justify-start overflow-x-auto [scrollbar-width:none]" : ""}`} data-tabs-row>
               <TabsTrigger className={TAB} value="browse">Browse</TabsTrigger>
               <TabsTrigger className={TAB} value="installed">
