@@ -219,10 +219,10 @@ export function AppTile({ m, id, size = "md" }: { m: Model; id: string; size?: k
 const SOURCE_ICON = { github: GitBranch, local: HardDrive, pc: Laptop, web: Globe, file: FolderOpen } as const;
 
 /** Where an app comes from: GitHub, the local repo's name, a paired PC, or the catalog's host. `short` on a card. */
-export function SourceBadge({ s, className, short }: { s: SourceInfo; className?: string; short?: boolean }) {
+export function SourceBadge({ s, className, short, data }: { s: SourceInfo; className?: string; short?: boolean; data?: Record<string, string> }) {
   const Icon = SOURCE_ICON[s.kind];
   return (
-    <span className={`inline-flex max-w-full min-w-0 items-center gap-1 text-[11px] text-muted-foreground ${className ?? ""}`} title={`${s.label} (${s.key})`}>
+    <span {...data} className={`inline-flex max-w-full min-w-0 items-center gap-1 text-[11px] text-muted-foreground ${className ?? ""}`} title={`${s.label} (${s.key})`}>
       <Icon className="size-3 shrink-0" aria-hidden />
       <span className="truncate">{short ? s.short : s.label}</span>
     </span>
@@ -249,36 +249,36 @@ export function CardButton({ m, id, a, size = "sm", className, details }: { m: M
   switch (act.kind) {
     case "get":
       return (
-        <Button size={size} className={pill} onClick={() => a.install(id)} aria-label={`Get ${name}`}>
+        <Button data-card-button size={size} className={pill} onClick={() => a.install(id)} aria-label={`Get ${name}`}>
           Get
         </Button>
       );
     case "open":
       return (
-        <Button size={size} variant="secondary" className={pill} onClick={() => a.open(id)} aria-label={`Open ${name}`}>
+        <Button data-card-button size={size} variant="secondary" className={pill} onClick={() => a.open(id)} aria-label={`Open ${name}`}>
           Open
         </Button>
       );
     case "update":
       return (
-        <Button size={size} className={pill} onClick={() => (act.source ? (details ? details(id) : a.updateLocal?.(id, act.source)) : a.update(id))} aria-label={`Update ${name} to ${act.version}`} data-local-source={act.source}>
+        <Button data-card-button size={size} className={pill} onClick={() => (act.source ? (details ? details(id) : a.updateLocal?.(id, act.source)) : a.update(id))} aria-label={`Update ${name} to ${act.version}`} data-local-source={act.source}>
           Update
         </Button>
       );
     case "retry":
       return (
-        <Button size={size} variant="outline" className={pill} onClick={() => a.install(id)} aria-label={`Retry installing ${name}`}>
+        <Button data-card-button size={size} variant="outline" className={pill} onClick={() => a.install(id)} aria-label={`Retry installing ${name}`}>
           Retry
         </Button>
       );
     case "working":
       return (
-        <span className="inline-flex h-7 items-center rounded-full border border-info/50 bg-info/10 px-3 text-xs text-info" aria-live="polite">
+        <span data-card-button className="inline-flex h-7 items-center rounded-full border border-info/50 bg-info/10 px-3 text-xs text-info" aria-live="polite">
           {progressOf(m, id)?.percent != null ? `${progressOf(m, id)!.percent}%` : `${act.text}…`}
         </span>
       );
     case "none":
-      return <span className="text-xs text-muted-foreground">{act.text}</span>;
+      return <span data-card-button className="text-xs text-muted-foreground">{act.text}</span>;
   }
 }
 
