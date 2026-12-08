@@ -7,6 +7,9 @@
 // featured banner centres the icon and the text block, and its buttons start at the text's left edge.
 // ARMORY-CARD-3 (QA-ARMORY-CARD-2): one tile height everywhere, the bare icon on a stronger ground (no box in a box), the featured
 // art in its own area beside (or above) the text, and Top picks rows that sit in one panel.
+// ARMORY-CARD-4 (QA-ARMORY-CARD-3): every part of a tile has a fixed height (the art area, the name, publisher and summary lines,
+// the footer and its button slot) and the summary line is always there, empty or not, so in a shelf the icons, names,
+// publishers, summaries and footers sit on one line whatever each app has (a summary or none, Not compatible, Tool).
 import { iconOf, labelOf, type Model } from "./store";
 import { AppIcon } from "./AppIcon";
 import { entryOf, sourceOf } from "./catalogView";
@@ -22,11 +25,11 @@ export const artOf = (m: Model, id: string): string | null => (entryOf(m, id)?.s
 function CardTitle({ m, id, center }: { m: Model; id: string; center?: boolean }) {
   return (
     <>
-      <span className={`flex max-w-full min-w-0 items-center ${center ? "justify-center" : ""}`}>
-        <span data-card-name className="truncate text-sm font-medium">{labelOf(m, id)}</span>
+      <span className={`flex h-5 max-w-full min-w-0 shrink-0 items-center ${center ? "justify-center" : ""}`}>
+        <span data-card-name className="truncate text-sm leading-5 font-medium">{labelOf(m, id)}</span>
         <ToolBadge m={m} id={id} />
       </span>
-      <span data-card-publisher className="max-w-full truncate text-xs text-muted-foreground">{entryOf(m, id)?.publisher || "Unknown publisher"}</span>
+      <span data-card-publisher className="h-4 max-w-full shrink-0 truncate text-xs leading-4 text-muted-foreground">{entryOf(m, id)?.publisher || "Unknown publisher"}</span>
     </>
   );
 }
@@ -45,9 +48,13 @@ function ArtIcon({ m, id }: { m: Model; id: string }) {
   );
 }
 
-/** The card of a strip: a store shelf card. ARMORY-CARD-3: every tile has one height (h-68) in every section; the art area takes
- *  whatever the text below does not, so a short or missing line leaves no gap above the footer. The line about the app is one line
- *  (its page has the rest). `compact` is a narrower tile. */
+/** ARMORY-CARD-4: a tile's art area height. Fixed, the same on every tile: it never grows or shrinks with the text under it. With the
+ *  text block (pt-3, name h-5, publisher h-4, mt-1, summary h-4: 68px) and the footer (h-13) it fills the h-68 tile exactly. */
+const ART_H = "h-[9.375rem]";
+
+/** The card of a strip: a store shelf card. ARMORY-CARD-3: every tile has one height (h-68) in every section. ARMORY-CARD-4: every
+ *  part of it has a fixed height too, and the one line about the app is always reserved (empty when the app has none), so the
+ *  icons, names and footers of a shelf line up. `compact` is a narrower tile. */
 export function ShelfCard({ m, id, a, details, compact }: CardProps & { compact?: boolean }) {
   const e = entryOf(m, id);
   const name = labelOf(m, id);
@@ -58,20 +65,27 @@ export function ShelfCard({ m, id, a, details, compact }: CardProps & { compact?
       data-card-kind="tile"
       className={`group flex shrink-0 snap-start flex-col overflow-hidden rounded-2xl border bg-card transition-colors hover:border-primary/40 hover:bg-raised ${compact ? "h-56 w-32" : `h-68 ${TILE_W}`}`}
     >
-      <button type="button" className="flex min-h-0 min-w-0 flex-1 flex-col items-stretch text-center outline-none focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring/50" onClick={() => details(id)} aria-label={`Open ${name} page`}>
+      <button type="button" className="flex min-w-0 shrink-0 flex-col items-stretch text-center outline-none focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring/50" onClick={() => details(id)} aria-label={`Open ${name} page`}>
         {/* The art area spans the card edge to edge: the screenshot covers it, or the bare icon sits centred on a tinted ground. */}
-        <span data-card-art={art ? "image" : "icon"} className="relative grid min-h-24 w-full flex-1 place-items-center overflow-hidden bg-gradient-to-br from-primary/40 via-primary/20 to-primary/5">
+        <span data-card-art={art ? "image" : "icon"} className={`relative grid w-full shrink-0 place-items-center overflow-hidden bg-gradient-to-br from-primary/40 via-primary/20 to-primary/5 ${compact ? "h-24" : ART_H}`}>
           {art ? <img src={art} alt="" draggable={false} className="absolute inset-0 size-full object-cover" /> : <ArtIcon m={m} id={id} />}
         </span>
         <span className="flex w-full min-w-0 flex-col items-center px-3 pt-3">
           <CardTitle m={m} id={id} center />
-          {!compact && e?.summary && <span data-card-summary className="mt-1 max-w-full truncate text-xs text-muted-foreground">{e.summary}</span>}
+          {!compact && (
+            <span data-card-summary aria-hidden={e?.summary ? undefined : true} className="mt-1 h-4 max-w-full shrink-0 truncate text-xs leading-4 text-muted-foreground">
+              {e?.summary ?? ""}
+            </span>
+          )}
         </span>
       </button>
-      {/* The footer sits on the card's bottom edge; the source label takes the room the button leaves (truncated only past it). */}
-      <div data-card-footer className={`mt-auto flex min-w-0 shrink-0 items-center gap-2 p-3 ${compact ? "flex-col" : "justify-between"}`}>
+      {/* The footer sits on the card's bottom edge with one height; the button sits in a slot of one height, so a "Not compatible"
+          note lines up with a Get button. The source label takes the room the button leaves (truncated only past it). */}
+      <div data-card-footer className={`mt-auto flex min-w-0 shrink-0 items-center gap-2 ${compact ? "flex-col p-3" : "h-13 justify-between px-3"}`}>
         {e ? <SourceBadge s={sourceOf(e)} data={{ "data-card-source": "" }} short className="min-w-0" /> : <span />}
-        <CardButton m={m} id={id} a={a} details={details} className={compact ? "w-full" : "shrink-0"} />
+        <span data-card-slot className={`flex h-7 items-center ${compact ? "w-full" : "shrink-0"}`}>
+          <CardButton m={m} id={id} a={a} details={details} className={compact ? "w-full" : "shrink-0"} />
+        </span>
       </div>
     </article>
   );

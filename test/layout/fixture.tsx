@@ -16,7 +16,8 @@ const SERVER = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.
 const dev = (id: string, name: string, version: string, more: Partial<CatalogEntry> = {}): CatalogEntry => ({ id, name, version, source: "local:Dev", fromLocalRepo: true, compatible: true, publisher: "SuperiorSoft LLC", ...more });
 const DEV: CatalogEntry[] = [
   dev("battalion-blog", "Blog (CRUD)", "0.4.2"),
-  dev("battalion-calendar", "Calendar", "0.3.1"),
+  // ARMORY-CARD-4: mixed lines in one shelf: Calendar has a summary, its neighbours none, Starbase CLI is a Tool.
+  dev("battalion-calendar", "Calendar", "0.3.1", { summary: "Your days, weeks and events" }),
   dev("writer", "Writer", "0.1.2"),
   dev("files", "Files", "0.2.1"),
   dev("armory", "Armory", "1.3.2"),
@@ -31,5 +32,7 @@ const installed: InstalledApp[] = [
   inst("writer", "Writer", "0.1.2"),
   inst("services", "Services", "0.4.4", SERVER),
 ];
-const catalog = { ...DEMO_CATALOG, apps: [...DEV, ...DEMO_CATALOG.apps.filter((e) => !DEV.some((d) => d.id === e.id))] };
+// ARMORY-CARD-4: the GitHub shelf mixes too: Checklist has no summary, Gallery is Not compatible (demo data), the rest have one.
+const demo = DEMO_CATALOG.apps.filter((e) => !DEV.some((d) => d.id === e.id)).map((e) => (e.id === "demo-tasks" ? { ...e, summary: undefined } : e));
+const catalog = { ...DEMO_CATALOG, apps: [...DEV, ...demo] };
 createRoot(document.getElementById("root")!).render(<App api={localArmory({ catalog, installed, stepMs: 0 })} />);

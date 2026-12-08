@@ -12,8 +12,11 @@
 // (--tile-w) so a whole number of tiles fills its width (at least 200px each); a strip snaps to card edges, ‹ › in its
 // heading scroll it by the cards that fit, and its edge fades while there is more to scroll that way. A source with only a few apps
 // (SMALL_SHELF or fewer) is no lonely strip: it keeps its place and folds into a grid of rows that fills the width. Top picks is one panel of rows.
+// ARMORY-CARD-4 (QA-ARMORY-CARD-3): strips snap to whole cards, so no edge fades (a fade dimmed a card that was fully in view);
+// the ‹ › arrows say there is more. Home and End jump to a focused strip's start and end. A small source's rows are half width
+// from 624px up (one app is one half-width row, like each of two), not a full-width bar.
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { browseView, type BrowseSection } from "./catalogView";
 import { HeroCard, ShelfCard, WideCard } from "./AppCard";
 import { browseState, SearchBar, SectionHeading, SectionHint, SourceFilter, type BrowseProps } from "./browseParts";
@@ -67,8 +70,13 @@ const ARROW = "grid size-8 place-items-center rounded-full border bg-card text-m
 export function Shelf({ s, children }: { s: BrowseSection; children: ReactNode }) {
   const { ref, edge, read, page } = useStripEdges();
   const more = edge.left || edge.right;
-  // The edge that has more to scroll fades out (a mask, so it works on any background, light or dark).
-  const fade = edge.left && edge.right ? "[mask-image:linear-gradient(to_right,transparent,#000_3rem,#000_calc(100%-3rem),transparent)]" : edge.right ? "[mask-image:linear-gradient(to_right,#000_calc(100%-3rem),transparent)]" : edge.left ? "[mask-image:linear-gradient(to_right,transparent,#000_3rem)]" : "";
+  // Home and End, on the focused strip, jump to its first and last cards.
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const s = ref.current;
+    if (!s || e.target !== s || (e.key !== "Home" && e.key !== "End")) return;
+    e.preventDefault();
+    s.scrollTo({ left: e.key === "Home" ? 0 : s.scrollWidth - s.clientWidth, behavior: "smooth" });
+  };
   return (
     <section aria-label={s.title} data-section={s.key} data-source-kind={s.kind} className="flex min-w-0 flex-col gap-3">
       <div className="flex min-w-0 items-center justify-between gap-3">
@@ -84,16 +92,17 @@ export function Shelf({ s, children }: { s: BrowseSection; children: ReactNode }
           </div>
         )}
       </div>
-      {/* The strip scrolls by mouse wheel (shift or a sideways wheel), touch, ‹ › or, when focused, the arrow keys. */}
+      {/* The strip scrolls by mouse wheel (shift or a sideways wheel), touch, ‹ › or, when focused, the arrow keys, Home and End. */}
       <div
         ref={ref}
         data-strip
-        data-strip-fade={edge.right ? (edge.left ? "both" : "right") : edge.left ? "left" : "none"}
+        data-strip-more={edge.right ? (edge.left ? "both" : "right") : edge.left ? "left" : "none"}
         tabIndex={more ? 0 : -1}
         aria-label={more ? `${s.title} apps` : undefined}
         role={more ? "group" : undefined}
         onScroll={read}
-        className={`flex snap-x snap-mandatory gap-3 overflow-x-auto rounded-2xl pb-2 outline-none [scrollbar-width:thin] focus-visible:ring-3 focus-visible:ring-ring/50 ${fade}`}
+        onKeyDown={onKeyDown}
+        className="flex snap-x snap-mandatory gap-3 overflow-x-auto rounded-2xl pb-2 outline-none [scrollbar-width:thin] focus-visible:ring-3 focus-visible:ring-ring/50"
       >
         {children}
       </div>
@@ -101,13 +110,13 @@ export function Shelf({ s, children }: { s: BrowseSection; children: ReactNode }
   );
 }
 
-/** ARMORY-CARD-3: a source with only a few apps, folded into a grid of rows that fills the width (one app is one full-width row),
- *  instead of a lonely tile at the left of an empty strip. */
+/** ARMORY-CARD-3: a source with only a few apps, folded into a grid of rows instead of a lonely tile at the left of an empty strip.
+ *  ARMORY-CARD-4: two columns from 624px up, so one app is a half-width row (the width of each of two), not a full-width bar. */
 function SmallShelf({ s, row }: { s: BrowseSection; row: (id: string) => ReactNode }) {
   return (
     <section aria-label={s.title} data-section={s.key} data-source-kind={s.kind} className="flex min-w-0 flex-col gap-3">
       <SectionHeading s={s} />
-      <div data-shelf-grid className="grid grid-cols-[repeat(auto-fit,minmax(18rem,1fr))] gap-3">
+      <div data-shelf-grid className="grid grid-cols-1 gap-3 @min-[624px]:grid-cols-2">
         {s.ids.map(row)}
       </div>
     </section>

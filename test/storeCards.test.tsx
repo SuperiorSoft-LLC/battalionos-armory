@@ -41,11 +41,18 @@ describe("store cards", () => {
     expect(card.className).toMatch(/\boverflow-hidden\b/);
     expect(card.querySelector("[data-card-name]")!.parentElement!.className).toMatch(/\bjustify-center\b/);
     expect(card.querySelector("[data-card-name]")!.closest("span.items-center")).not.toBeNull();
-    expect(card.querySelector("[data-card-summary]")).toBeNull(); // no empty summary line (the old dead gap)
     expect(card.querySelector("[data-card-footer]")!.className).toMatch(/\bmt-auto\b/);
-    // ARMORY-CARD-3: one fixed height; the art area takes the room the text leaves, so nothing gapes above the footer.
     expect(card.className).toMatch(/\bh-68\b/);
-    expect(card.querySelector("[data-card-art]")!.className).toMatch(/\bflex-1\b/);
+    // ARMORY-CARD-4: the art area has one fixed height (it no longer absorbs what the text leaves), the summary line is reserved
+    // even when the app has none, and the footer and its button slot have fixed heights, so the lines of a shelf line up.
+    const artCls = card.querySelector("[data-card-art]")!.className;
+    expect(artCls).toMatch(/\bh-\[9\.375rem\]/);
+    expect(artCls).not.toMatch(/\bflex-1\b/);
+    const sum = card.querySelector<HTMLElement>("[data-card-summary]")!;
+    expect(sum.textContent).toBe("");
+    expect(sum.className).toMatch(/\bh-4\b/);
+    expect(card.querySelector("[data-card-footer]")!.className).toMatch(/\bh-13\b/);
+    expect(card.querySelector("[data-card-slot]")!.className).toMatch(/\bh-7\b/);
   });
 
   it("an app with an icon draws it on its tile and in its row (ARMORY-CARD-3)", () => {

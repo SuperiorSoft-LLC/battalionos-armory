@@ -17,6 +17,10 @@
 // height and width; the art area holds the bare icon (no bordered box); a tile leaves no gap above its footer and does not
 // truncate its source label; the featured art never overlaps the text; Top picks is one panel of borderless rows; Armory and
 // Services draw their own icons. Widths 400, 800, 1280 and 1440.
+// ARMORY-CARD-4 (QA-ARMORY-CARD-3): in every shelf the tiles' art top, art bottom, name baseline and footer top are within 1 px
+// (the fixture mixes a summary, none, Not compatible and Tool in one shelf); no strip is masked (no fade); a small source's rows
+// all have one width, half the section from 624px up (one app is no full-width bar); › pages every overflowing strip; Home and
+// End jump to a focused strip's start and end.
 import { chromium } from "playwright";
 import { createServer } from "vite";
 import { mkdirSync } from "node:fs";
@@ -57,6 +61,8 @@ function measure() {
     const srcEl = card.querySelector("[data-card-source]");
     const src = r(srcEl);
     const btnEl = card.querySelector("[data-card-button]");
+    // ARMORY-CARD-4: a tile's button sits in a slot of one height; the footer insets are the slot's.
+    const slot = r(card.querySelector("[data-card-slot]") ?? btnEl);
     const btn = r(btnEl);
     // The content box: everything drawn inside the card.
     const kids = [tile, name, pub, src, btn, part("[data-card-summary]")].filter(Boolean);
@@ -70,7 +76,7 @@ function measure() {
       centre: (inner.left + inner.right) / 2, middle: (inner.top + inner.bottom) / 2,
       tileMid: mid(tile), nameMid: mid(nameLine), pubMid: mid(pub), tileMidY: midY(tile), btnMidY: midY(btn),
       art: art && { left: art.left - inner.left, right: inner.right - art.right, top: art.top - inner.top },
-      srcInset: src && src.left - inner.left, btnBottom: btn && inner.bottom - btn.bottom,
+      srcInset: src && src.left - inner.left, btnBottom: slot && inner.bottom - slot.bottom,
       kind: card.dataset.cardKind ?? "?",
       inStrip: !!strip,
       tile: tile && tile.left, name: name && name.left, pub: pub && pub.left, src: src && src.left,
@@ -83,6 +89,10 @@ function measure() {
       footerGap: (() => { const f = card.querySelector("[data-card-footer]"); const last = card.querySelector("[data-card-summary]") ?? card.querySelector("[data-card-publisher]"); return f && last && card.dataset.cardKind === "tile" ? f.getBoundingClientRect().top - last.getBoundingClientRect().bottom : null; })(),
       srcCut: (() => { const t = srcEl?.querySelector("span.truncate"); return t ? t.scrollWidth > t.clientWidth + 0.5 : false; })(),
       inPanel: !!card.closest("[data-picks]"),
+      strip: strip?.closest("section")?.getAttribute("aria-label") ?? null,
+      artTop: art?.top ?? null, artBottom: art?.bottom ?? null,
+      nameBase: baseline(card.querySelector("[data-card-name]")),
+      footerTop: r(card.querySelector("[data-card-footer]"))?.top ?? null,
       ownBorder: parseFloat(cs.borderTopWidth),
     };
   });
@@ -100,7 +110,9 @@ function measure() {
     // ARMORY-CARD-3: each card wholly in view or wholly out of it (nothing sliced at an edge).
     const sliced = [...s.querySelectorAll("[data-card]")].filter((k) => { const b = r(k); return b.right > clipL + 1 && b.left < clipL - 1 || b.left < clipR - 1 && b.right > clipR + 1; }).map((k) => k.dataset.card);
     const sec2 = s.closest("section");
-    return { arrows: !!sec2?.querySelector("[data-strip-arrows]"), fade: s.dataset.stripFade ?? null, small: s.hasAttribute("data-strip-small"), sliced, key: s.closest("section")?.getAttribute("aria-label"), firstLeft: kids[0]?.left, clipL, lastRight: kids.at(-1)?.right, clipR, scrollW: s.scrollWidth, clientW: s.clientWidth, stripLeft: sr.left, stripRight: sr.right, headLeft: head?.left, secLeft: sec?.left, secRight: sec?.right };
+    const cs = getComputedStyle(s);
+    const mask = [cs.maskImage, cs.webkitMaskImage].some((v) => v && v !== "none");
+    return { mask, more: s.dataset.stripMore ?? null, scrollLeft: s.scrollLeft, arrows: !!sec2?.querySelector("[data-strip-arrows]"), small: s.hasAttribute("data-strip-small"), sliced, key: s.closest("section")?.getAttribute("aria-label"), firstLeft: kids[0]?.left, clipL, lastRight: kids.at(-1)?.right, clipR, scrollW: s.scrollWidth, clientW: s.clientWidth, stripLeft: sr.left, stripRight: sr.right, headLeft: head?.left, secLeft: sec?.left, secRight: sec?.right };
   });
   const hero = document.querySelector("[data-hero]");
   const heroArt = r(hero?.querySelector("[data-hero-art-area]"));
@@ -111,12 +123,13 @@ function measure() {
     cards, strips, width: innerWidth,
     hero: { art: !!heroArt, overlap: overlap(heroArt, heroText) },
     // A small source's rows fill its section's width (no lonely card at the left of an empty row).
-    lonely: [...document.querySelectorAll("[data-shelf-grid]")].filter((g) => { const gr = r(g); const ks = [...g.querySelectorAll("[data-card]")].map(r); return ks.length && Math.max(...ks.map((k) => k.right)) < gr.right - 1; }).map((g) => g.closest("section").getAttribute("aria-label")),
+    // ARMORY-CARD-4: every small source's grid: its width, its column count and its rows' widths.
+    grids: [...document.querySelectorAll("[data-shelf-grid]")].map((g) => ({ key: g.closest("section").getAttribute("aria-label"), width: r(g).width, gap: parseFloat(getComputedStyle(g).columnGap) || 0, cols: getComputedStyle(g).gridTemplateColumns.split(" ").filter(Boolean).length, rows: [...g.querySelectorAll("[data-card]")].map((k) => r(k).width) })),
     picks: picks ? { panels: picks.querySelectorAll("[data-picks]").length, rows: picks.querySelectorAll("[data-card]").length } : null,
   };
 }
 
-function check(width, { cards, strips, hero, picks, lonely }) {
+function check(width, { cards, strips, hero, picks, grids }) {
   const errs = [];
   const near = (a, b) => a != null && b != null && Math.abs(a - b) <= TOL;
   if (!cards.length) errs.push("no cards drawn");
@@ -153,7 +166,23 @@ function check(width, { cards, strips, hero, picks, lonely }) {
     const c = cards.find((k) => k.id === id);
     if (c && !c.iconImg) errs.push(`${width}px card ${id}: draws the generic glyph, not its own icon`);
   }
-  if (lonely.length) errs.push(`${width}px: a small source leaves its row half empty: ${lonely.join(", ")}`);
+  // ARMORY-CARD-4: a small source's rows are one width everywhere: half the section from 624px up, the full width below.
+  const rowW = grids.flatMap((g) => g.rows);
+  if (rowW.length && Math.max(...rowW) - Math.min(...rowW) > TOL) errs.push(`${width}px: small-source rows differ in width ${JSON.stringify(grids)}`);
+  for (const g of grids) {
+    const want = width >= 800 ? 2 : g.cols;
+    const colW = (g.width - (want - 1) * g.gap) / want;
+    if (g.cols !== want || g.rows.some((w) => Math.abs(w - colW) > TOL)) errs.push(`${width}px: small source "${g.key}" rows are not ${want === 2 ? "half" : "full"} width (${g.cols} cols, rows ${JSON.stringify(g.rows)}, want ${colW})`);
+  }
+  // ARMORY-CARD-4: in every shelf the art top and bottom, the name baseline and the footer top sit on one line across the tiles.
+  for (const key of new Set(tiles.filter((c) => c.strip).map((c) => c.strip))) {
+    const ts = tiles.filter((c) => c.strip === key);
+    for (const k of ["artTop", "artBottom", "nameBase", "footerTop"]) {
+      const vals = ts.map((c) => c[k]);
+      if (vals.some((v) => v == null)) errs.push(`${width}px shelf "${key}": ${k} missing on a tile`);
+      else if (Math.max(...vals) - Math.min(...vals) > TOL) errs.push(`${width}px shelf "${key}": ${k} differs across tiles ${JSON.stringify(Object.fromEntries(ts.map((c) => [c.id, Math.round(c[k] * 10) / 10])))}`);
+    }
+  }
   if (hero.overlap) errs.push(`${width}px: the featured art overlaps the text`);
   if (picks && (picks.panels !== 1 || cards.some((c) => c.inPanel && c.ownBorder > 0))) errs.push(`${width}px: Top picks is not one panel of borderless rows ${JSON.stringify(picks)}`);
   for (const s of strips) {
@@ -161,7 +190,8 @@ function check(width, { cards, strips, hero, picks, lonely }) {
     if (s.sliced.length) errs.push(`${at}: sliced at the edge: ${s.sliced.join(", ")}`);
     const over = s.scrollW > s.clientW + 1;
     if (over !== s.arrows) errs.push(`${at}: ${over ? "overflows without" : "fits but shows"} ‹ › arrows`);
-    if (over && s.fade !== "right") errs.push(`${at}: overflows but its right edge is not faded (${s.fade})`);
+    if (over && s.more !== "right") errs.push(`${at}: overflows but does not report more to its right (${s.more})`);
+    if (s.mask) errs.push(`${at}: the strip is masked (an edge fade dims cards that are fully in view)`);
   }
   const rows = cards.filter((c) => c.kind === "row").map((c) => c.height);
   if (rows.length && Math.max(...rows) - Math.min(...rows) > TOL) errs.push(`${width}px: rows differ in height ${JSON.stringify([...new Set(rows)])}`);
@@ -189,15 +219,27 @@ try {
     const m = await page.evaluate(measure);
     const errs = check(width, m);
     if (process.argv.includes("--dump")) console.log(JSON.stringify(m, null, 1));
-    // ARMORY-CARD-3: page the first strip that overflows with ›, then check again that no card is sliced.
-    const next = page.locator("[data-strip-arrows] button:last-child").first();
-    if (await next.count()) {
-      await next.click();
+    // ARMORY-CARD-3: page each strip that overflows with ›, then check again that no card is sliced (ARMORY-CARD-4: every strip,
+    // not just the first). ARMORY-CARD-4: End and Home on the focused strip jump to its end and start.
+    const nexts = page.locator("[data-strip-arrows] button:last-child");
+    for (let i = 0; i < (await nexts.count()); i++) {
+      await nexts.nth(i).click();
       await page.waitForTimeout(900);
       const after = await page.evaluate(measure);
       for (const st of after.strips) if (st.sliced.length) errs.push(`${width}px strip "${st.key}" after ›: sliced at the edge: ${st.sliced.join(", ")}`);
-      const moved = after.strips.some((st, i) => st.fade !== m.strips[i]?.fade);
-      if (!moved) errs.push(`${width}px: › did not scroll its strip`);
+      if (!after.strips.some((st, j) => st.more !== m.strips[j]?.more)) errs.push(`${width}px: › #${i + 1} did not scroll its strip`);
+    }
+    const stripsWithMore = page.locator("[data-strip][tabindex='0']");
+    for (let i = 0; i < (await stripsWithMore.count()); i++) {
+      const st = stripsWithMore.nth(i);
+      await st.focus();
+      for (const [key, want] of [["End", "end"], ["Home", "start"]]) {
+        await page.keyboard.press(key);
+        await page.waitForTimeout(900);
+        const pos = await st.evaluate((s) => ({ left: s.scrollLeft, max: s.scrollWidth - s.clientWidth }));
+        const ok = want === "end" ? pos.left >= pos.max - 1 : pos.left <= 1;
+        if (!ok) errs.push(`${width}px strip #${i + 1}: ${key} did not jump to its ${want} (${pos.left} of ${pos.max})`);
+      }
     }
     if (shots) await page.screenshot({ path: `${shots}/browse-${width}.png`, fullPage: true });
     console.log(`${width}px: ${m.cards.length} cards, ${m.strips.length} strips: ${errs.length ? "FAIL" : "PASS"}`);
