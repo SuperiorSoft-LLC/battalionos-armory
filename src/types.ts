@@ -94,6 +94,13 @@ export interface CatalogEntry {
   cli?: Pick<InstalledTool, "name" | "kind">[] | null;
   /** APP-COMPAT-1: the offered version judged against this OS (null when its feed cannot be read; an older OS sends none). */
   compat?: Compat | null;
+  // ARMORY-SEARCH-1: read when the OS passes them on; the OS catalog schema (CatalogApp) has no such fields yet, so today none come.
+  /** Words the app is found by ("website", "cms"). */
+  keywords?: string[] | null;
+  /** Tags the catalog lists; searched like keywords. */
+  tags?: string[] | null;
+  /** A link to the app's documentation (https). */
+  docs?: string | null;
 }
 export interface LocalRepo { name: string; path: string; registered: boolean; linked?: boolean }
 export interface Catalog {
