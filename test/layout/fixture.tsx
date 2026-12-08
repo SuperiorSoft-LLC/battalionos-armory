@@ -34,5 +34,8 @@ const installed: InstalledApp[] = [
 ];
 // ARMORY-CARD-4: the GitHub shelf mixes too: Checklist has no summary, Gallery is Not compatible (demo data), the rest have one.
 const demo = DEMO_CATALOG.apps.filter((e) => !DEV.some((d) => d.id === e.id)).map((e) => (e.id === "demo-tasks" ? { ...e, summary: undefined } : e));
-const catalog = { ...DEMO_CATALOG, apps: [...DEV, ...demo] };
+// ARMORY-CARD-5: `?hero=noart` drops every screenshot, so the featured banner has no art (the owner's Dev data).
+const noArt = new URLSearchParams(location.search).get("hero") === "noart";
+const apps = [...DEV, ...demo].map((e) => (noArt ? { ...e, screenshots: undefined } : e));
+const catalog = { ...DEMO_CATALOG, apps };
 createRoot(document.getElementById("root")!).render(<App api={localArmory({ catalog, installed, stepMs: 0 })} />);

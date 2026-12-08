@@ -21,6 +21,8 @@
 // (the fixture mixes a summary, none, Not compatible and Tool in one shelf); no strip is masked (no fade); a small source's rows
 // all have one width, half the section from 624px up (one app is no full-width bar); › pages every overflowing strip; Home and
 // End jump to a focused strip's start and end.
+// ARMORY-CARD-5 (QA-ARMORY-CARD-4): every width runs twice, the featured app with art and without (`?hero=noart`). The featured
+// source label's left edge is on the hero text's left edge; with no art the hero's content group is centred in the banner (2 px).
 import { chromium } from "playwright";
 import { createServer } from "vite";
 import { mkdirSync } from "node:fs";
@@ -117,11 +119,20 @@ function measure() {
   const hero = document.querySelector("[data-hero]");
   const heroArt = r(hero?.querySelector("[data-hero-art-area]"));
   const heroText = r(hero?.querySelector("[data-hero-text]"));
+  const heroSource = r(hero?.querySelector("[data-hero-source]"));
+  const heroContent = r(hero?.querySelector("[data-hero-content]"));
+  // The banner's inner box (inside its border), whose centre the art-less content group sits on.
+  const heroBox = (() => {
+    if (!hero) return null;
+    const b = r(hero), cs = getComputedStyle(hero);
+    return { left: b.left + parseFloat(cs.borderLeftWidth), right: b.right - parseFloat(cs.borderRightWidth), top: b.top + parseFloat(cs.borderTopWidth), bottom: b.bottom - parseFloat(cs.borderBottomWidth) };
+  })();
+  const mid = (b) => (b ? { x: (b.left + b.right) / 2, y: (b.top + b.bottom) / 2 } : null);
   const overlap = (a, b) => !!a && !!b && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
   const picks = document.querySelector('[aria-label="Top picks"]');
   return {
     cards, strips, width: innerWidth,
-    hero: { art: !!heroArt, overlap: overlap(heroArt, heroText) },
+    hero: hero ? { art: !!heroArt, overlap: overlap(heroArt, heroText), textLeft: heroText?.left ?? null, sourceLeft: heroSource?.left ?? null, contentMid: mid(heroContent), bannerMid: mid(heroBox) } : null,
     // A small source's rows fill its section's width (no lonely card at the left of an empty row).
     // ARMORY-CARD-4: every small source's grid: its width, its column count and its rows' widths.
     grids: [...document.querySelectorAll("[data-shelf-grid]")].map((g) => ({ key: g.closest("section").getAttribute("aria-label"), width: r(g).width, gap: parseFloat(getComputedStyle(g).columnGap) || 0, cols: getComputedStyle(g).gridTemplateColumns.split(" ").filter(Boolean).length, rows: [...g.querySelectorAll("[data-card]")].map((k) => r(k).width) })),
@@ -129,9 +140,22 @@ function measure() {
   };
 }
 
-function check(width, { cards, strips, hero, picks, grids }) {
+function check(width, { cards, strips, hero, picks, grids }, variant) {
   const errs = [];
   const near = (a, b) => a != null && b != null && Math.abs(a - b) <= TOL;
+  // ARMORY-CARD-5: the featured banner (the desktop one carries the source label; the phone banner, at 400, does not).
+  if (!hero) errs.push(`${width}px ${variant}: no featured banner`);
+  else if (width >= 800) {
+    const at = `${width}px ${variant} featured`;
+    if (variant === "art" && !hero.art) errs.push(`${at}: the fixture's featured app has no art`);
+    if (variant === "noart" && hero.art) errs.push(`${at}: art drawn though the fixture strips it`);
+    if (hero.sourceLeft == null) errs.push(`${at}: no source label`);
+    else if (!near(hero.sourceLeft, hero.textLeft)) errs.push(`${at}: source label left ${hero.sourceLeft} not on the text's left edge ${hero.textLeft}`);
+    if (!hero.art) {
+      const c = hero.contentMid, b = hero.bannerMid;
+      if (!c || Math.abs(c.x - b.x) > 2 || Math.abs(c.y - b.y) > 2) errs.push(`${at}: content centre ${JSON.stringify(c)} not on the banner centre ${JSON.stringify(b)} (2 px)`);
+    }
+  }
   if (!cards.length) errs.push("no cards drawn");
   for (const c of cards) {
     const at = `${width}px card ${c.id} (${c.kind})`;
@@ -183,7 +207,7 @@ function check(width, { cards, strips, hero, picks, grids }) {
       else if (Math.max(...vals) - Math.min(...vals) > TOL) errs.push(`${width}px shelf "${key}": ${k} differs across tiles ${JSON.stringify(Object.fromEntries(ts.map((c) => [c.id, Math.round(c[k] * 10) / 10])))}`);
     }
   }
-  if (hero.overlap) errs.push(`${width}px: the featured art overlaps the text`);
+  if (hero?.overlap) errs.push(`${width}px: the featured art overlaps the text`);
   if (picks && (picks.panels !== 1 || cards.some((c) => c.inPanel && c.ownBorder > 0))) errs.push(`${width}px: Top picks is not one panel of borderless rows ${JSON.stringify(picks)}`);
   for (const s of strips) {
     const at = `${width}px strip "${s.key}"`;
@@ -211,13 +235,13 @@ const url = server.resolvedUrls.local[0];
 const browser = await chromium.launch();
 let failed = 0;
 try {
-  for (const [width, height] of [[400, 860], [800, 900], [1280, 900], [1440, 900]]) {
+  for (const [width, height, variant] of [[400, 860], [800, 900], [1280, 900], [1440, 900]].flatMap(([w, h]) => [[w, h, "art"], [w, h, "noart"]])) {
     const page = await browser.newPage({ viewport: { width, height } });
-    await page.goto(new URL("test/layout/fixture.html", url).href);
+    await page.goto(new URL(`test/layout/fixture.html${variant === "noart" ? "?hero=noart" : ""}`, url).href);
     await page.waitForSelector("[data-card]", { timeout: 20000 });
     await page.waitForTimeout(300);
     const m = await page.evaluate(measure);
-    const errs = check(width, m);
+    const errs = check(width, m, variant);
     if (process.argv.includes("--dump")) console.log(JSON.stringify(m, null, 1));
     // ARMORY-CARD-3: page each strip that overflows with ›, then check again that no card is sliced (ARMORY-CARD-4: every strip,
     // not just the first). ARMORY-CARD-4: End and Home on the focused strip jump to its end and start.
@@ -241,8 +265,8 @@ try {
         if (!ok) errs.push(`${width}px strip #${i + 1}: ${key} did not jump to its ${want} (${pos.left} of ${pos.max})`);
       }
     }
-    if (shots) await page.screenshot({ path: `${shots}/browse-${width}.png`, fullPage: true });
-    console.log(`${width}px: ${m.cards.length} cards, ${m.strips.length} strips: ${errs.length ? "FAIL" : "PASS"}`);
+    if (shots) await page.screenshot({ path: `${shots}/browse-${width}-${variant}.png`, fullPage: true });
+    console.log(`${width}px ${variant}: ${m.cards.length} cards, ${m.strips.length} strips: ${errs.length ? "FAIL" : "PASS"}`);
     for (const e of errs) console.log("  " + e);
     failed += errs.length;
     await page.close();

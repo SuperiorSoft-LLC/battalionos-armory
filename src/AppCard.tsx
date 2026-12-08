@@ -99,10 +99,14 @@ export function HeroCard({ m, id, a, details, phone }: CardProps & { phone?: boo
   const name = labelOf(m, id);
   const art = artOf(m, id);
   const artArea = art && (
-    <div data-hero-art-area className={`relative shrink-0 overflow-hidden ${phone ? "h-32 w-full" : "w-2/5"}`}>
+    // ARMORY-CARD-5: a wider slice of the screenshot (45% of the banner, was 40%).
+    <div data-hero-art-area className={`relative shrink-0 overflow-hidden ${phone ? "h-32 w-full" : "w-[45%]"}`}>
       <img data-hero-art src={art} alt="" draggable={false} className="pointer-events-none absolute inset-0 size-full object-cover" />
     </div>
   );
+  // ARMORY-CARD-5 (owner: "either full screen or centered for images"): with no art on the desktop banner, the icon, text and
+  // buttons are one group centred in the banner, not pinned left with an empty right side. With art, the group stays left of it.
+  const centred = !art && !phone;
   return (
     <section
       aria-label={`Featured: ${name}`}
@@ -112,23 +116,27 @@ export function HeroCard({ m, id, a, details, phone }: CardProps & { phone?: boo
       {phone && artArea}
       {/* A soft glow behind the icon, the store banner's light (only when no art takes the banner's side). */}
       {!art && <div aria-hidden className="pointer-events-none absolute -top-16 -right-10 size-64 rounded-full bg-primary/20 blur-3xl" />}
-      <div data-hero-body className={`relative flex min-w-0 flex-1 items-center ${phone ? "gap-4 p-4" : "gap-6 p-6"}`}>
-        <AppTile m={m} id={id} size={phone ? "lg" : "xl"} />
-        {/* One column: the label, name, publisher, line and buttons all start at the same left edge. */}
-        <div data-hero-text className="flex min-w-0 flex-1 flex-col gap-1">
-          <span className="text-[11px] font-semibold tracking-wider text-primary uppercase">Featured</span>
-          <span className="flex min-w-0 items-center">
-            <h2 className={`truncate font-semibold ${phone ? "text-xl" : "text-3xl"}`}>{name}</h2>
-            <ToolBadge m={m} id={id} />
-          </span>
-          <span className="truncate text-sm text-muted-foreground">{e?.publisher || "Unknown publisher"}</span>
-          {e?.summary && <p className={`mt-1 line-clamp-2 max-w-prose ${phone ? "text-sm" : "text-base"}`}>{e.summary}</p>}
-          <div data-hero-actions className={`flex flex-wrap items-center gap-2 ${phone ? "mt-2" : "mt-4"}`}>
-            <CardButton m={m} id={id} a={a} details={details} size={phone ? "default" : "lg"} className={phone ? "flex-1" : "min-w-28"} />
-            <button type="button" className="rounded-full px-3 py-1.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground" onClick={() => details(id)} aria-label={`Open ${name} page`}>
-              Details
-            </button>
-            {e && !phone && <SourceBadge s={sourceOf(e)} className="ml-auto" />}
+      <div data-hero-body className={`relative flex min-w-0 flex-1 items-center ${centred ? "justify-center" : ""} ${phone ? "gap-4 p-4" : "p-6"}`}>
+        <div data-hero-content className={`flex min-w-0 items-center ${centred ? "max-w-full" : "flex-1"} ${phone ? "gap-4" : "gap-6"}`}>
+          <AppTile m={m} id={id} size={phone ? "lg" : "xl"} />
+          {/* One column: the label, name, publisher, source, line and buttons all start at the same left edge. */}
+          <div data-hero-text className={`flex min-w-0 flex-col gap-1 ${centred ? "" : "flex-1"}`}>
+            <span className="text-[11px] font-semibold tracking-wider text-primary uppercase">Featured</span>
+            <span className="flex min-w-0 items-center">
+              <h2 className={`truncate font-semibold ${phone ? "text-xl" : "text-3xl"}`}>{name}</h2>
+              <ToolBadge m={m} id={id} />
+            </span>
+            <span className="truncate text-sm text-muted-foreground">{e?.publisher || "Unknown publisher"}</span>
+            {/* ARMORY-CARD-5: the source on its own line under the publisher, on the text's left edge (it no longer wraps or floats
+                at the end of the button row). */}
+            {e && !phone && <SourceBadge s={sourceOf(e)} data={{ "data-hero-source": "" }} className="self-start" />}
+            {e?.summary && <p className={`mt-1 line-clamp-2 max-w-prose ${phone ? "text-sm" : "text-base"}`}>{e.summary}</p>}
+            <div data-hero-actions className={`flex flex-wrap items-center gap-2 ${phone ? "mt-2" : "mt-4"}`}>
+              <CardButton m={m} id={id} a={a} details={details} size={phone ? "default" : "lg"} className={phone ? "flex-1" : "min-w-28"} />
+              <button type="button" className="rounded-full px-3 py-1.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground" onClick={() => details(id)} aria-label={`Open ${name} page`}>
+                Details
+              </button>
+            </div>
           </div>
         </div>
       </div>
