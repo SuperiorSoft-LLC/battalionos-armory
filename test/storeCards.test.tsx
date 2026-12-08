@@ -1,0 +1,65 @@
+// @vitest-environment happy-dom
+// SPDX-License-Identifier: Apache-2.0
+// ARMORY-CARD-2: the store cards laid out like the Microsoft Store. A tile's art area is the app's first screenshot edge to edge,
+// or its icon centred on a tinted ground, with the name and publisher centred and the footer pinned to the bottom; a row has one
+// height with its icon and button centred on its middle; the featured banner keeps its buttons in the text's column.
+import { cleanup, render } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { HeroCard, ShelfCard, WideCard } from "../src/AppCard";
+import type { ArmoryActions } from "../src/parts";
+import { initial, reduce, type Model } from "../src/store";
+import type { CatalogEntry } from "../src/types";
+
+afterEach(cleanup);
+
+const SHOT = "data:image/png;base64,iVBORw0KGgo=";
+const e = (id: string, more: Partial<CatalogEntry> = {}): CatalogEntry => ({ id, source: "local:Dev", fromLocalRepo: true, compatible: true, name: id, publisher: "SuperiorSoft LLC", version: "1.0.0", ...more });
+const m: Model = reduce(initial, { type: "catalog-loaded", catalog: { apps: [e("plain"), e("arty", { screenshots: [SHOT], summary: "A line" })], rejected: [], sourceErrors: [], fromCache: false } });
+const a = { install: vi.fn(), update: vi.fn(), updateNow: vi.fn(), later: vi.fn(), rollback: vi.fn(), setChannel: vi.fn(), remove: vi.fn(), dismiss: vi.fn(), open: vi.fn(), reload: vi.fn() } as ArmoryActions;
+
+describe("store cards", () => {
+  it("a tile without art centres its icon in the art area; with art the screenshot fills it and no icon is drawn", () => {
+    const { container } = render(<><ShelfCard m={m} id="plain" a={a} details={vi.fn()} /><ShelfCard m={m} id="arty" a={a} details={vi.fn()} /></>);
+    const plain = container.querySelector<HTMLElement>("[data-card=plain] [data-card-art]")!;
+    expect(plain.dataset.cardArt).toBe("icon");
+    expect(plain.className).toMatch(/\bw-full\b/);
+    expect(plain.className).toMatch(/\bplace-items-center\b/);
+    expect(plain.querySelector("[data-tile]")).not.toBeNull();
+    const arty = container.querySelector<HTMLElement>("[data-card=arty] [data-card-art]")!;
+    expect(arty.dataset.cardArt).toBe("image");
+    expect(arty.querySelector("img")!.getAttribute("src")).toBe(SHOT);
+    expect(arty.querySelector("img")!.className).toMatch(/object-cover/);
+    expect(arty.querySelector("[data-tile]")).toBeNull();
+  });
+
+  it("a tile centres its name and publisher, has no padding around the art, and pins the footer to the bottom", () => {
+    const { container } = render(<ShelfCard m={m} id="plain" a={a} details={vi.fn()} />);
+    const card = container.querySelector<HTMLElement>("[data-card=plain]")!;
+    expect(card.className).not.toMatch(/\bp-3\b/);
+    expect(card.className).toMatch(/\boverflow-hidden\b/);
+    expect(card.querySelector("[data-card-name]")!.parentElement!.className).toMatch(/\bjustify-center\b/);
+    expect(card.querySelector("[data-card-name]")!.closest("span.items-center")).not.toBeNull();
+    expect(card.querySelector("[data-card-summary]")).toBeNull(); // no empty summary line (the old dead gap)
+    expect(card.querySelector("[data-card-footer]")!.className).toMatch(/\bmt-auto\b/);
+  });
+
+  it("every row has one height, with the icon and the button centred on it and the button at the end", () => {
+    const { container } = render(<><WideCard m={m} id="plain" a={a} details={vi.fn()} /><WideCard m={m} id="arty" a={a} details={vi.fn()} /></>);
+    const rows = [...container.querySelectorAll<HTMLElement>("[data-card-kind=row]")];
+    expect(rows).toHaveLength(2);
+    for (const r of rows) {
+      expect(r.className).toMatch(/\bh-24\b/);
+      expect(r.className).toMatch(/\bitems-center\b/);
+      expect(r.lastElementChild!.querySelector("[data-card-button]")).not.toBeNull();
+    }
+  });
+
+  it("the featured banner centres its icon and text, keeps the buttons in the text's column and fills with art when it has some", () => {
+    const { container } = render(<><HeroCard m={m} id="plain" a={a} details={vi.fn()} /><HeroCard m={m} id="arty" a={a} details={vi.fn()} /></>);
+    const plain = container.querySelector<HTMLElement>("[data-hero=plain]")!;
+    expect(plain.className).toMatch(/\bitems-center\b/);
+    expect(plain.querySelector("[data-hero-text] [data-hero-actions] [data-card-button]")).not.toBeNull();
+    expect(plain.querySelector("[data-hero-art]")).toBeNull();
+    expect(container.querySelector<HTMLImageElement>("[data-hero=arty] [data-hero-art]")!.getAttribute("src")).toBe(SHOT);
+  });
+});

@@ -7,7 +7,11 @@
 //   - the button's right inset against the content's left inset;
 //   - the footer row: the source label's text and the button's text sit on one baseline;
 // and for every horizontal strip, that its first and last cards are not clipped and that the strip's edges line up with the
-// section above it. Any difference over 1 px fails. `pnpm test:layout`; `--shots <dir>` also saves screenshots.
+// section above it. Any difference over 1 px fails.
+// ARMORY-CARD-2 (the cards are laid out like the Microsoft Store now): a tile's art area spans the card edge to edge at its top, the
+// icon, the name line and the publisher are centred on the card, and the footer keeps equal insets (source left, button right and
+// bottom); a row's icon and button are centred on the row's middle and every row has one height; a strip's first card starts on the
+// section title's left edge. `pnpm test:layout`; `--shots <dir>` also saves screenshots.
 import { chromium } from "playwright";
 import { createServer } from "vite";
 import { mkdirSync } from "node:fs";
@@ -41,6 +45,8 @@ function measure() {
     const inner = { left: c.left + bl, top: c.top + bt, right: c.right - parseFloat(cs.borderRightWidth), bottom: c.bottom - parseFloat(cs.borderBottomWidth) };
     const part = (sel) => r(card.querySelector(sel));
     const tile = part("[data-tile]");
+    const art = part("[data-card-art]");
+    const nameLine = r(card.querySelector("[data-card-name]")?.parentElement);
     const name = part("[data-card-name]");
     const pub = part("[data-card-publisher]");
     const srcEl = card.querySelector("[data-card-source]");
@@ -51,8 +57,15 @@ function measure() {
     const kids = [tile, name, pub, src, btn, part("[data-card-summary]")].filter(Boolean);
     const box = { left: Math.min(...kids.map((k) => k.left)), top: Math.min(...kids.map((k) => k.top)), right: Math.max(...kids.map((k) => k.right)), bottom: Math.max(...kids.map((k) => k.bottom)) };
     const strip = card.closest("[data-strip]");
+    const mid = (k) => k && (k.left + k.right) / 2;
+    const midY = (k) => k && (k.top + k.bottom) / 2;
     return {
       id: card.dataset.card,
+      height: c.height,
+      centre: (inner.left + inner.right) / 2, middle: (inner.top + inner.bottom) / 2,
+      tileMid: mid(tile), nameMid: mid(nameLine), pubMid: mid(pub), tileMidY: midY(tile), btnMidY: midY(btn),
+      art: art && { left: art.left - inner.left, right: inner.right - art.right, top: art.top - inner.top },
+      srcInset: src && src.left - inner.left, btnBottom: btn && inner.bottom - btn.bottom,
       kind: card.dataset.cardKind ?? "?",
       inStrip: !!strip,
       tile: tile && tile.left, name: name && name.left, pub: pub && pub.left, src: src && src.left,
@@ -83,19 +96,30 @@ function check(width, { cards, strips }) {
   if (!cards.length) errs.push("no cards drawn");
   for (const c of cards) {
     const at = `${width}px card ${c.id} (${c.kind})`;
-    const lefts = c.kind === "tile" ? { tile: c.tile, name: c.name, publisher: c.pub, source: c.src } : { name: c.name, publisher: c.pub, source: c.src };
-    const vals = Object.values(lefts);
-    if (vals.some((v) => v == null)) errs.push(`${at}: a part is missing ${JSON.stringify(lefts)}`);
-    else if (Math.max(...vals) - Math.min(...vals) > TOL) errs.push(`${at}: left edges differ ${JSON.stringify(lefts)}`);
-    const p = c.pad;
-    if (Math.max(p.left, p.right, p.top, p.bottom) - Math.min(p.left, p.right, p.top, p.bottom) > TOL) errs.push(`${at}: padding not equal ${JSON.stringify(p)}`);
-    if (!near(c.btnRight, p.left)) errs.push(`${at}: button right inset ${c.btnRight} != left inset ${p.left}`);
-    if (c.kind === "tile" && !near(c.srcBase, c.btnBase)) errs.push(`${at}: footer not on one baseline (source ${c.srcBase}, button ${c.btnBase})`);
+    if (c.kind === "tile") {
+      const a = c.art;
+      if (!a) errs.push(`${at}: no art area`);
+      else if (Math.max(a.left, a.right, a.top) > TOL) errs.push(`${at}: art area not edge to edge ${JSON.stringify(a)}`);
+      const mids = { name: c.nameMid, publisher: c.pubMid, ...(c.tileMid != null ? { icon: c.tileMid } : {}) };
+      for (const [k, v] of Object.entries(mids)) if (!near(v, c.centre)) errs.push(`${at}: ${k} not centred (${v} vs ${c.centre})`);
+      if (!near(c.srcInset, c.btnRight) || !near(c.btnBottom, c.btnRight)) errs.push(`${at}: footer insets differ (source ${c.srcInset}, button right ${c.btnRight}, bottom ${c.btnBottom})`);
+      if (!near(c.srcBase, c.btnBase)) errs.push(`${at}: footer not on one baseline (source ${c.srcBase}, button ${c.btnBase})`);
+    } else {
+      const lefts = { name: c.name, publisher: c.pub, source: c.src };
+      const vals = Object.values(lefts);
+      if (vals.some((v) => v == null)) errs.push(`${at}: a part is missing ${JSON.stringify(lefts)}`);
+      else if (Math.max(...vals) - Math.min(...vals) > TOL) errs.push(`${at}: left edges differ ${JSON.stringify(lefts)}`);
+      if (!near(c.tileMidY, c.middle) || !near(c.btnMidY, c.middle)) errs.push(`${at}: icon/button not on the row's middle (icon ${c.tileMidY}, button ${c.btnMidY}, row ${c.middle})`);
+      if (!near(c.btnRight, c.pad.left)) errs.push(`${at}: button right inset ${c.btnRight} != left inset ${c.pad.left}`);
+    }
   }
+  const rows = cards.filter((c) => c.kind === "row").map((c) => c.height);
+  if (rows.length && Math.max(...rows) - Math.min(...rows) > TOL) errs.push(`${width}px: rows differ in height ${JSON.stringify([...new Set(rows)])}`);
   for (const s of strips) {
     const at = `${width}px strip "${s.key}"`;
     if (s.firstLeft < s.clipL - 0.01) errs.push(`${at}: first card clipped on the left (${s.firstLeft} < ${s.clipL})`);
     if (s.scrollW <= s.clientW && s.lastRight > s.clipR + 0.01) errs.push(`${at}: last card clipped on the right (${s.lastRight} > ${s.clipR})`);
+    if (!near(s.firstLeft, s.headLeft)) errs.push(`${at}: first card ${s.firstLeft} not on the title's left edge ${s.headLeft}`);
     if (!near(s.stripLeft, s.secLeft) || !near(s.stripRight, s.secRight)) errs.push(`${at}: strip edges ${s.stripLeft}..${s.stripRight} not in line with the section ${s.secLeft}..${s.secRight}`);
   }
   return errs;

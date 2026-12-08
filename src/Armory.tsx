@@ -265,6 +265,8 @@ export function Armory({ m, a, osRow, repos, folder, pc, route }: { m: Model; a:
         </div>
       )}
       {/* ARMORY-PC-1: only the page scrolls down; nothing may push it sideways on a phone (the tab row scrolls by itself). */}
+      {/* ARMORY-CARD-2: the tabs and every page share one centred column (the Browse column's width); the column clips sideways
+          (overflow-x-clip, which no focus or snap can scroll), so the tab row can never be shifted out of view on the left. */}
       <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
         {pcAsk && askEntry && (
           <div className={`sticky top-0 z-20 bg-background/95 backdrop-blur ${phone ? "p-3" : "px-4 pt-4"}`} data-pc-install-ask={pcAsk}>
@@ -283,7 +285,7 @@ export function Armory({ m, a, osRow, repos, folder, pc, route }: { m: Model; a:
         {page ? (
           <Detail m={m} id={page} a={aa} back={() => setPage(null)} folder={folder} />
         ) : (
-          <Tabs value={tab} onValueChange={(v) => (setTab(v), v === "installed" && a.look?.())} className={`min-w-0 ${phone ? "p-3" : "p-4"}`}>
+          <Tabs value={tab} onValueChange={(v) => (setTab(v), v === "installed" && a.look?.())} className={`mx-auto w-full min-w-0 overflow-x-clip ${phone ? "p-3" : "max-w-6xl px-6 pt-6 pb-4"}`}>
             <TabsList className={`rounded-full ${phone ? "w-full max-w-full justify-start overflow-x-auto [scrollbar-width:none]" : ""}`} data-tabs-row>
               <TabsTrigger className={TAB} value="browse">Browse</TabsTrigger>
               <TabsTrigger className={TAB} value="installed">

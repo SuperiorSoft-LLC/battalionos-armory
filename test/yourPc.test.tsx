@@ -254,8 +254,9 @@ describe("width-safe on a phone (360 px)", () => {
       for (const w of src(f).matchAll(/\bmin-w-(\d+)\b/g)) expect(Number(w[1]) * 4, `${f}: ${w[0]}`).toBeLessThanOrEqual(320);
     }
   });
-  it("the phone card puts the icon, name, publisher, source and button on one centre line, in one icon tile", () => {
-    expect(src("AppCard.tsx")).toMatch(/compact \? "items-center text-center"/);
+  // ARMORY-CARD-2: every tile (not only the phone's) centres its icon, name and publisher, so the check reads the shared centred block.
+  it("a card tile puts the icon, name and publisher on one centre line, in one icon tile", () => {
+    expect(src("AppCard.tsx")).toMatch(/place-items-center[\s\S]*<CardTitle m=\{m\} id=\{id\} center \/>/);
     expect(src("parts.tsx")).toMatch(/data-tile=\{size\}/);
   });
 });

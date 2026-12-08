@@ -6,6 +6,8 @@
 // cards; an app several sources list shows once; an empty source shows a short hint.
 // ARMORY-CARD-1: a strip spans exactly its section (no negative margin) and keeps its cards inside its own padding; the scroll
 // padding equals that padding, so snapping never scrolls the first card's border under the edge.
+// ARMORY-CARD-2: a strip has no side padding: its first card starts on the same left edge as the section title, the search bar and
+// the banner (a card's border is inside its box and its focus ring is inset, so nothing is clipped at the edge).
 import type { ReactNode } from "react";
 import { browseView } from "./catalogView";
 import { HeroCard, ShelfCard, WideCard } from "./AppCard";
@@ -19,7 +21,7 @@ export function ShelfRow({ title, ids, children }: { title: string; ids: string[
         {title}
         <span className="text-xs font-normal text-muted-foreground">{ids.length}</span>
       </h3>
-      <div data-strip className="flex snap-x scroll-px-1 gap-3 overflow-x-auto px-1 pb-2">{ids.map(children)}</div>
+      <div data-strip className="flex snap-x gap-3 overflow-x-auto pb-2">{ids.map(children)}</div>
     </section>
   );
 }
@@ -66,7 +68,7 @@ export function Browse(p: BrowseProps) {
               <section key={s.key} aria-label={s.title} data-section={s.key} data-source-kind={s.kind} className="flex min-w-0 flex-col gap-3">
                 <SectionHeading s={s} />
                 {s.ids.length ? (
-                  <div data-strip className="flex snap-x scroll-px-1 gap-3 overflow-x-auto px-1 pb-2">
+                  <div data-strip className="flex snap-x gap-3 overflow-x-auto pb-2">
                     {s.ids.map((id) => (
                       <ShelfCard key={id} m={m} id={id} a={a} details={details} />
                     ))}
