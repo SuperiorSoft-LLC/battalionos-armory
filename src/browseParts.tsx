@@ -91,7 +91,7 @@ export function BrowseSkeleton({ phone }: { phone?: boolean }) {
           <div className="h-4 w-32 animate-pulse rounded bg-muted" />
           <div className="flex gap-3 overflow-hidden">
             {[0, 1, 2, 3, 4].map((c) => (
-              <div key={c} className={`shrink-0 animate-pulse rounded-2xl border bg-card ${phone ? "h-40 w-32" : "h-52 w-44"}`} />
+              <div key={c} className={`shrink-0 animate-pulse rounded-2xl border bg-card ${phone ? "h-40 w-32" : "h-68 w-56"}`} />
             ))}
           </div>
         </div>

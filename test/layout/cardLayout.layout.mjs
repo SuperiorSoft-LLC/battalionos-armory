@@ -12,6 +12,11 @@
 // icon, the name line and the publisher are centred on the card, and the footer keeps equal insets (source left, button right and
 // bottom); a row's icon and button are centred on the row's middle and every row has one height; a strip's first card starts on the
 // section title's left edge. `pnpm test:layout`; `--shots <dir>` also saves screenshots.
+// ARMORY-CARD-3 (QA-ARMORY-CARD-2): no card is sliced at a strip's edge (every card is wholly in view or wholly out, at the start
+// and after a › page), a strip with more than fits has ‹ › and a faded right edge, one with none has neither; a source with one or two apps fills its row with rows; every tile has one
+// height and width; the art area holds the bare icon (no bordered box); a tile leaves no gap above its footer and does not
+// truncate its source label; the featured art never overlaps the text; Top picks is one panel of borderless rows; Armory and
+// Services draw their own icons. Widths 400, 800, 1280 and 1440.
 import { chromium } from "playwright";
 import { createServer } from "vite";
 import { mkdirSync } from "node:fs";
@@ -72,6 +77,13 @@ function measure() {
       srcBase: baseline(srcEl), btnBase: baseline(btnEl),
       pad: { left: box.left - inner.left, right: inner.right - box.right, top: box.top - inner.top, bottom: inner.bottom - box.bottom },
       btnRight: btn && inner.right - btn.right,
+      width: c.width,
+      iconImg: !!card.querySelector("[data-tile] img"),
+      artBoxBorder: (() => { const t = card.querySelector("[data-card-art] [data-tile]"); return t ? parseFloat(getComputedStyle(t).borderTopWidth) : 0; })(),
+      footerGap: (() => { const f = card.querySelector("[data-card-footer]"); const last = card.querySelector("[data-card-summary]") ?? card.querySelector("[data-card-publisher]"); return f && last && card.dataset.cardKind === "tile" ? f.getBoundingClientRect().top - last.getBoundingClientRect().bottom : null; })(),
+      srcCut: (() => { const t = srcEl?.querySelector("span.truncate"); return t ? t.scrollWidth > t.clientWidth + 0.5 : false; })(),
+      inPanel: !!card.closest("[data-picks]"),
+      ownBorder: parseFloat(cs.borderTopWidth),
     };
   });
   const strips = [...document.querySelectorAll("[data-strip]")].map((s) => {
@@ -85,12 +97,26 @@ function measure() {
       const o = getComputedStyle(el).overflowX;
       if (o !== "visible") { const er = r(el); clipL = Math.max(clipL, er.left); clipR = Math.min(clipR, er.right); }
     }
-    return { key: s.closest("section")?.getAttribute("aria-label"), firstLeft: kids[0]?.left, clipL, lastRight: kids.at(-1)?.right, clipR, scrollW: s.scrollWidth, clientW: s.clientWidth, stripLeft: sr.left, stripRight: sr.right, headLeft: head?.left, secLeft: sec?.left, secRight: sec?.right };
+    // ARMORY-CARD-3: each card wholly in view or wholly out of it (nothing sliced at an edge).
+    const sliced = [...s.querySelectorAll("[data-card]")].filter((k) => { const b = r(k); return b.right > clipL + 1 && b.left < clipL - 1 || b.left < clipR - 1 && b.right > clipR + 1; }).map((k) => k.dataset.card);
+    const sec2 = s.closest("section");
+    return { arrows: !!sec2?.querySelector("[data-strip-arrows]"), fade: s.dataset.stripFade ?? null, small: s.hasAttribute("data-strip-small"), sliced, key: s.closest("section")?.getAttribute("aria-label"), firstLeft: kids[0]?.left, clipL, lastRight: kids.at(-1)?.right, clipR, scrollW: s.scrollWidth, clientW: s.clientWidth, stripLeft: sr.left, stripRight: sr.right, headLeft: head?.left, secLeft: sec?.left, secRight: sec?.right };
   });
-  return { cards, strips, width: innerWidth };
+  const hero = document.querySelector("[data-hero]");
+  const heroArt = r(hero?.querySelector("[data-hero-art-area]"));
+  const heroText = r(hero?.querySelector("[data-hero-text]"));
+  const overlap = (a, b) => !!a && !!b && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+  const picks = document.querySelector('[aria-label="Top picks"]');
+  return {
+    cards, strips, width: innerWidth,
+    hero: { art: !!heroArt, overlap: overlap(heroArt, heroText) },
+    // A small source's rows fill its section's width (no lonely card at the left of an empty row).
+    lonely: [...document.querySelectorAll("[data-shelf-grid]")].filter((g) => { const gr = r(g); const ks = [...g.querySelectorAll("[data-card]")].map(r); return ks.length && Math.max(...ks.map((k) => k.right)) < gr.right - 1; }).map((g) => g.closest("section").getAttribute("aria-label")),
+    picks: picks ? { panels: picks.querySelectorAll("[data-picks]").length, rows: picks.querySelectorAll("[data-card]").length } : null,
+  };
 }
 
-function check(width, { cards, strips }) {
+function check(width, { cards, strips, hero, picks, lonely }) {
   const errs = [];
   const near = (a, b) => a != null && b != null && Math.abs(a - b) <= TOL;
   if (!cards.length) errs.push("no cards drawn");
@@ -113,6 +139,30 @@ function check(width, { cards, strips }) {
       if (!near(c.btnRight, c.pad.left)) errs.push(`${at}: button right inset ${c.btnRight} != left inset ${c.pad.left}`);
     }
   }
+  // ARMORY-CARD-3
+  const tiles = cards.filter((c) => c.kind === "tile");
+  for (const [k, vals] of [["height", tiles.map((c) => c.height)], ["width", tiles.map((c) => c.width)]])
+    if (vals.length && Math.max(...vals) - Math.min(...vals) > TOL) errs.push(`${width}px: tiles differ in ${k} ${JSON.stringify([...new Set(vals.map(Math.round))])}`);
+  for (const c of tiles) {
+    const at = `${width}px card ${c.id}`;
+    if (c.artBoxBorder > 0) errs.push(`${at}: a bordered icon box inside the art area`);
+    if (c.footerGap != null && c.footerGap > TOL) errs.push(`${at}: ${c.footerGap}px gap above the footer`);
+    if (c.srcCut) errs.push(`${at}: source label truncated`);
+  }
+  for (const id of ["armory", "services"]) {
+    const c = cards.find((k) => k.id === id);
+    if (c && !c.iconImg) errs.push(`${width}px card ${id}: draws the generic glyph, not its own icon`);
+  }
+  if (lonely.length) errs.push(`${width}px: a small source leaves its row half empty: ${lonely.join(", ")}`);
+  if (hero.overlap) errs.push(`${width}px: the featured art overlaps the text`);
+  if (picks && (picks.panels !== 1 || cards.some((c) => c.inPanel && c.ownBorder > 0))) errs.push(`${width}px: Top picks is not one panel of borderless rows ${JSON.stringify(picks)}`);
+  for (const s of strips) {
+    const at = `${width}px strip "${s.key}"`;
+    if (s.sliced.length) errs.push(`${at}: sliced at the edge: ${s.sliced.join(", ")}`);
+    const over = s.scrollW > s.clientW + 1;
+    if (over !== s.arrows) errs.push(`${at}: ${over ? "overflows without" : "fits but shows"} ‹ › arrows`);
+    if (over && s.fade !== "right") errs.push(`${at}: overflows but its right edge is not faded (${s.fade})`);
+  }
   const rows = cards.filter((c) => c.kind === "row").map((c) => c.height);
   if (rows.length && Math.max(...rows) - Math.min(...rows) > TOL) errs.push(`${width}px: rows differ in height ${JSON.stringify([...new Set(rows)])}`);
   for (const s of strips) {
@@ -131,7 +181,7 @@ const url = server.resolvedUrls.local[0];
 const browser = await chromium.launch();
 let failed = 0;
 try {
-  for (const [width, height] of [[400, 860], [1280, 900]]) {
+  for (const [width, height] of [[400, 860], [800, 900], [1280, 900], [1440, 900]]) {
     const page = await browser.newPage({ viewport: { width, height } });
     await page.goto(new URL("test/layout/fixture.html", url).href);
     await page.waitForSelector("[data-card]", { timeout: 20000 });
@@ -139,6 +189,16 @@ try {
     const m = await page.evaluate(measure);
     const errs = check(width, m);
     if (process.argv.includes("--dump")) console.log(JSON.stringify(m, null, 1));
+    // ARMORY-CARD-3: page the first strip that overflows with ›, then check again that no card is sliced.
+    const next = page.locator("[data-strip-arrows] button:last-child").first();
+    if (await next.count()) {
+      await next.click();
+      await page.waitForTimeout(900);
+      const after = await page.evaluate(measure);
+      for (const st of after.strips) if (st.sliced.length) errs.push(`${width}px strip "${st.key}" after ›: sliced at the edge: ${st.sliced.join(", ")}`);
+      const moved = after.strips.some((st, i) => st.fade !== m.strips[i]?.fade);
+      if (!moved) errs.push(`${width}px: › did not scroll its strip`);
+    }
     if (shots) await page.screenshot({ path: `${shots}/browse-${width}.png`, fullPage: true });
     console.log(`${width}px: ${m.cards.length} cards, ${m.strips.length} strips: ${errs.length ? "FAIL" : "PASS"}`);
     for (const e of errs) console.log("  " + e);

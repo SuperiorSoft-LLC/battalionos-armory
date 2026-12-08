@@ -24,7 +24,9 @@ describe("store cards", () => {
     expect(plain.dataset.cardArt).toBe("icon");
     expect(plain.className).toMatch(/\bw-full\b/);
     expect(plain.className).toMatch(/\bplace-items-center\b/);
-    expect(plain.querySelector("[data-tile]")).not.toBeNull();
+    // ARMORY-CARD-3: the bare icon on the ground, no bordered tile inside the art area.
+    expect(plain.querySelector("[data-tile=art]")).not.toBeNull();
+    expect(plain.querySelector("[data-tile]")!.className).not.toMatch(/bborderb/);
     const arty = container.querySelector<HTMLElement>("[data-card=arty] [data-card-art]")!;
     expect(arty.dataset.cardArt).toBe("image");
     expect(arty.querySelector("img")!.getAttribute("src")).toBe(SHOT);
@@ -41,6 +43,22 @@ describe("store cards", () => {
     expect(card.querySelector("[data-card-name]")!.closest("span.items-center")).not.toBeNull();
     expect(card.querySelector("[data-card-summary]")).toBeNull(); // no empty summary line (the old dead gap)
     expect(card.querySelector("[data-card-footer]")!.className).toMatch(/\bmt-auto\b/);
+    // ARMORY-CARD-3: one fixed height; the art area takes the room the text leaves, so nothing gapes above the footer.
+    expect(card.className).toMatch(/\bh-68\b/);
+    expect(card.querySelector("[data-card-art]")!.className).toMatch(/\bflex-1\b/);
+  });
+
+  it("an app with an icon draws it on its tile and in its row (ARMORY-CARD-3)", () => {
+    const ICON = "data:image/svg+xml,%3Csvg%2F%3E";
+    const withIcon = reduce(m, { type: "installed-loaded", apps: [{ id: "plain", version: "1.0.0", state: "installed", channel: "stable", icon: ICON }] });
+    const { container } = render(<><ShelfCard m={withIcon} id="plain" a={a} details={vi.fn()} /><WideCard m={withIcon} id="plain" a={a} details={vi.fn()} /></>);
+    const imgs = [...container.querySelectorAll("[data-tile] img")].map((i) => i.getAttribute("src"));
+    expect(imgs).toEqual([ICON, ICON]);
+  });
+
+  it("a row of a panel (Top picks) has no border of its own", () => {
+    const { container } = render(<WideCard m={m} id="plain" a={a} details={vi.fn()} inPanel />);
+    expect(container.querySelector<HTMLElement>("[data-card-kind=row]")!.className).not.toMatch(/\bborder\b/);
   });
 
   it("every row has one height, with the icon and the button centred on it and the button at the end", () => {
@@ -54,12 +72,17 @@ describe("store cards", () => {
     }
   });
 
-  it("the featured banner centres its icon and text, keeps the buttons in the text's column and fills with art when it has some", () => {
-    const { container } = render(<><HeroCard m={m} id="plain" a={a} details={vi.fn()} /><HeroCard m={m} id="arty" a={a} details={vi.fn()} /></>);
+  it("the featured banner centres its icon and text, keeps the buttons in the text's column and gives its art its own area", () => {
+    const { container } = render(<><HeroCard m={m} id="plain" a={a} details={vi.fn()} /><HeroCard m={m} id="arty" a={a} details={vi.fn()} /><HeroCard m={m} id="arty" a={a} details={vi.fn()} phone /></>);
     const plain = container.querySelector<HTMLElement>("[data-hero=plain]")!;
-    expect(plain.className).toMatch(/\bitems-center\b/);
+    expect(plain.querySelector("[data-hero-body]")!.className).toMatch(/\bitems-center\b/);
     expect(plain.querySelector("[data-hero-text] [data-hero-actions] [data-card-button]")).not.toBeNull();
     expect(plain.querySelector("[data-hero-art]")).toBeNull();
     expect(container.querySelector<HTMLImageElement>("[data-hero=arty] [data-hero-art]")!.getAttribute("src")).toBe(SHOT);
+    // ARMORY-CARD-3: the art is a sibling of the text, never under it: the right part on a desktop, a band on top on a phone.
+    const [desk, phone] = [...container.querySelectorAll<HTMLElement>("[data-hero=arty]")];
+    for (const h of [desk!, phone!]) expect(h.querySelector("[data-hero-art-area] [data-hero-text]")).toBeNull();
+    expect(desk!.lastElementChild!.hasAttribute("data-hero-art-area")).toBe(true);
+    expect(phone!.firstElementChild!.hasAttribute("data-hero-art-area")).toBe(true);
   });
 });
