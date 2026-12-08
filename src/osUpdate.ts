@@ -17,6 +17,25 @@ export interface OsUpdateInfo {
   /** BOS-NIGHTLY-CHANNEL-1: the OS's update channel and the ones it offers (absent where the host has no channels, e.g. Android). */
   channel?: string;
   channels?: string[];
+  /** OS-LOCAL-CHANNEL-2: what the OS's last check could not read, in short words (a refused feed url, a broken feed); null when
+   *  clean. Absent on an older OS. */
+  error?: string | null;
+  /** OS-LOCAL-CHANNEL-2: the last installer the OS refused (wrong signing key, broken signature): its version and the reason. */
+  refused?: { version: string; reason: string } | null;
+}
+
+/** OS-LOCAL-CHANNEL-2: the code a failed OS update ends with: `update_refused` (the installer was refused, so the OS dropped the
+ *  offer) or `update_failed` (a download, an app that would not stop). */
+const UPDATE_OUTCOME = /\s*\[update_(refused|failed)\]\s*$/;
+
+/** The update was refused (its signature or key): there is nothing to try again. */
+export function isRefusal(error: string): boolean {
+  return UPDATE_OUTCOME.exec(error)?.[1] === "refused";
+}
+
+/** The error as the person reads it: without the trailing code. */
+export function withoutCode(error: string): string {
+  return error.replace(UPDATE_OUTCOME, "");
 }
 
 export type OsPhase = { kind: "idle" } | { kind: "working" } | { kind: "failed"; error: string };
@@ -25,7 +44,8 @@ export type OsPhase = { kind: "idle" } | { kind: "working" } | { kind: "failed";
  *  (ARMORY-OSROW-1: one action, never Update and Retry side by side). */
 export function osRowActions(info: OsUpdateInfo | null, phase: OsPhase): string[] {
   if (phase.kind === "working" || info?.installing) return [];
-  if (phase.kind === "failed") return ["Try again"];
+  // OS-LOCAL-CHANNEL-2: a refused installer is gone; the row offers what the OS offers now (an older valid build, or nothing).
+  if (phase.kind === "failed" && !isRefusal(phase.error)) return ["Try again"];
   return info?.available ? [`Update to ${info.available.version}`] : [];
 }
 

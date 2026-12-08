@@ -1,7 +1,7 @@
 {
   "name": "battalionos-armory",
   "private": true,
-  "version": "1.3.9",
+  "version": "1.3.10",
   "type": "module",
   "license": "Apache-2.0",
   "description": "Armory: the BattalionOS app that finds, installs, updates and removes apps and updates BattalionOS itself. Preinstalled with the OS.",
