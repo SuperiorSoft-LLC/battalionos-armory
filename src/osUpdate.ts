@@ -17,15 +17,56 @@ export interface OsUpdateInfo {
   /** BOS-NIGHTLY-CHANNEL-1: the OS's update channel and the ones it offers (absent where the host has no channels, e.g. Android). */
   channel?: string;
   channels?: string[];
+  /** OS-LOCAL-CHANNEL-2: what the OS's last check could not read, in short words (a refused feed url, a broken feed); null when
+   *  clean. Absent on an older OS. */
+  error?: string | null;
+  /** OS-LOCAL-CHANNEL-2: the last installer the OS refused (wrong signing key, broken signature): its version and the reason. */
+  refused?: { version: string; reason: string } | null;
 }
 
-export type OsPhase = { kind: "idle" } | { kind: "working" } | { kind: "failed"; error: string };
+/** OS-LOCAL-CHANNEL-2: the code a failed OS update ends with: `update_refused` (the installer was refused, so the OS dropped the
+ *  offer) or `update_failed` (a download, an app that would not stop). */
+const UPDATE_OUTCOME = /\s*\[update_(refused|failed)\]\s*$/;
+
+/** The update was refused (its signature or key): there is nothing to try again. */
+export function isRefusal(error: string): boolean {
+  return UPDATE_OUTCOME.exec(error)?.[1] === "refused";
+}
+
+/** The error as the person reads it: without the trailing code. */
+export function withoutCode(error: string): string {
+  return error.replace(UPDATE_OUTCOME, "");
+}
+
+/** ARMORY-OSUPD-1: the refusal as the person reads it (the same words as the OS shell's notice). */
+export function refusedText(version: string, reason: string): string {
+  return `The BattalionOS ${version ? `${version} ` : ""}update was refused: ${reason}`;
+}
+
+/** OS-LOCAL-CHANNEL-2 (ported in ARMORY-OSUPD-1): the refusal the OS reports in its state, and the key that shows it once. */
+export function refusedNotice(info: OsUpdateInfo | null): { key: string; text: string } | null {
+  const r = info?.refused;
+  if (!r) return null;
+  return { key: `${r.version}|${r.reason}`, text: refusedText(r.version, r.reason) };
+}
+
+/** ARMORY-OSUPD-1: a refused build is never offered again: the offer goes when its version was refused here (`refused`) or the
+ *  OS says it refused it (`info.refused`). An older valid build the OS offers instead stays. */
+export function withoutRefused(info: OsUpdateInfo | null, refused: ReadonlySet<string>): OsUpdateInfo | null {
+  const v = info?.available?.version;
+  if (!info || !v) return info;
+  return refused.has(v) || info.refused?.version === v ? { ...info, available: null } : info;
+}
+
+/** `refused`: the installer was refused (ARMORY-OSUPD-1): no Try again, the offer is gone, the row says why. */
+export type OsPhase = { kind: "idle" } | { kind: "working" } | { kind: "failed"; error: string } | { kind: "refused"; version: string; reason: string };
 
 /** The row's one button. Never Open, never Remove: the OS is not an app. After a failure the same button reads "Try again"
  *  (ARMORY-OSROW-1: one action, never Update and Retry side by side). */
 export function osRowActions(info: OsUpdateInfo | null, phase: OsPhase): string[] {
   if (phase.kind === "working" || info?.installing) return [];
-  if (phase.kind === "failed") return ["Try again"];
+  // OS-LOCAL-CHANNEL-2: a refused installer is gone; the row offers what the OS offers now (an older valid build, or nothing).
+  if (phase.kind === "failed" && !isRefusal(phase.error)) return ["Try again"];
   return info?.available ? [`Update to ${info.available.version}`] : [];
 }
 
@@ -47,12 +88,14 @@ export interface OsUpdateApi {
   osUpdateInstall(): Promise<void>;
 }
 
-/** Run the update. The host ends this process when it works, so a return means it did not: the text, with Try again. */
-export async function runOsUpdate(api: OsUpdateApi, set: (p: OsPhase) => void, errText: (e: unknown) => string): Promise<void> {
+/** Run the update. The host ends this process when it works, so a return means it did not: the text, with Try again; or, for a
+ *  refused installer (`[update_refused]`, ARMORY-OSUPD-1), the refusal of `version` with its reason and no Try again. */
+export async function runOsUpdate(api: OsUpdateApi, set: (p: OsPhase) => void, errText: (e: unknown) => string, version = ""): Promise<void> {
   set({ kind: "working" });
   try {
     await api.osUpdateInstall();
   } catch (e) {
-    set({ kind: "failed", error: errText(e) });
+    const error = errText(e);
+    set(isRefusal(error) ? { kind: "refused", version, reason: withoutCode(error) } : { kind: "failed", error });
   }
 }

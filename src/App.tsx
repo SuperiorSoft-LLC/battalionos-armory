@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { Armory } from "./Armory";
 import { errText, type ArmoryApi } from "./api";
-import { runOsUpdate, type OsPhase, type OsUpdateInfo } from "./osUpdate";
+import { refusedNotice, refusedText, runOsUpdate, withoutRefused, type OsPhase, type OsUpdateInfo } from "./osUpdate";
 import { initial, reduce, runAppOp } from "./store";
 import type { ArmoryOp, NoticesState } from "./types";
 import { routeEffect, type RouteEffect } from "./pcLink";
@@ -13,6 +13,9 @@ export function App({ api }: { api: ArmoryApi }) {
   const [m, dispatch] = useReducer(reduce, initial);
   const [osInfo, setOsInfo] = useState<OsUpdateInfo | null>(null);
   const [osPhase, setOsPhase] = useState<OsPhase>({ kind: "idle" });
+  // ARMORY-OSUPD-1: the OS builds refused while this page runs (never offered again), and the OS-reported refusal last dismissed.
+  const [refusedBuilds, setRefusedBuilds] = useState<ReadonlySet<string>>(new Set());
+  const [refusalDismissed, setRefusalDismissed] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const loadInstalled = useCallback(async () => {
@@ -51,7 +54,15 @@ export function App({ api }: { api: ArmoryApi }) {
     const offs = [api.onChanged(() => void loadInstalled()), api.onProgress((p) => dispatch({ type: "progress", p })), api.onOsUpdate(setOsInfo)];
     // SOURCES-LIVE-1: Browse and the update marks follow the sources. The OS notices any change by itself (a repo, os.json, a
     // catalog, a feed) and tells every app page; a page that comes back into view reads them again too.
-    if (api.onSourcesChanged) offs.push(api.onSourcesChanged(() => void loadCatalog()));
+    // OS-LOCAL-CHANNEL-2: a local repo added or removed changes the BattalionOS row's channels (`local` is offered only while a
+    // local repo is added): the OS state is read again with the sources, so an open row never keeps its old channel list.
+    if (api.onSourcesChanged)
+      offs.push(
+        api.onSourcesChanged(() => {
+          void loadCatalog();
+          void api.osUpdateState().then(setOsInfo, () => {});
+        }),
+      );
     // FIX-ARMORY-REFRESH-2: under the OS the window is raised without the frame getting focus; the OS says so with its window event.
     if (api.onWinFocus) offs.push(api.onWinFocus(look));
     const doc = (globalThis as { document?: Document }).document;
@@ -149,6 +160,17 @@ export function App({ api }: { api: ArmoryApi }) {
     [api],
   );
 
+  // ARMORY-OSUPD-1: a refused installer clears its offer for good, and the OS state is read again (it may offer an older valid
+  // build, and it reports the refusal itself).
+  // A refusal said here already is not said twice when the OS reports the same build.
+  const osRefusal = osInfo?.refused && refusedBuilds.has(osInfo.refused.version) ? null : refusedNotice(osInfo);
+  const takeOsPhase = (p: OsPhase) => {
+    setOsPhase(p);
+    if (p.kind !== "refused") return;
+    if (p.version) setRefusedBuilds((s) => new Set(s).add(p.version));
+    void api.osUpdateState().then(setOsInfo, () => {});
+  };
+
   return (
     <div className="flex h-screen flex-col">
       {error && (
@@ -166,10 +188,14 @@ export function App({ api }: { api: ArmoryApi }) {
         pc={pcOn ? { api: pcApi!, canScan: device.scan, notices: device.notices ? notices : null, changed: () => void loadCatalog() } : undefined}
         route={route}
         osRow={{
-          info: osInfo,
+          info: withoutRefused(osInfo, refusedBuilds),
           phase: osPhase,
-          install: () => void runOsUpdate(api, setOsPhase, errText),
-          dismiss: () => setOsPhase({ kind: "idle" }),
+          refused: osPhase.kind === "refused" ? refusedText(osPhase.version, osPhase.reason) : osPhase.kind === "idle" && osRefusal && osRefusal.key !== refusalDismissed ? osRefusal.text : null,
+          install: () => void runOsUpdate(api, takeOsPhase, errText, osInfo?.available?.version ?? ""),
+          dismiss: () => {
+            if (osRefusal) setRefusalDismissed(osRefusal.key);
+            setOsPhase({ kind: "idle" });
+          },
           setChannel: (c) => void api.osUpdateSetChannel(c).then(setOsInfo, (e) => setOsPhase({ kind: "failed", error: errText(e) })),
         }}
         a={{

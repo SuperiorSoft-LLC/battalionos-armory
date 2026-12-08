@@ -13,7 +13,7 @@ import type { PcApi } from "./api";
 import { YourPc } from "./YourPc";
 import { pcInstallText, type RouteEffect } from "./pcLink";
 import { personalIds, SHARE_TEXT, SHARE_URL } from "./personal";
-import { confirmText, osRowActions, OS_ROW, type OsPhase, type OsUpdateInfo } from "./osUpdate";
+import { confirmText, isRefusal, osRowActions, withoutCode, OS_ROW, type OsPhase, type OsUpdateInfo } from "./osUpdate";
 import { appView, availableOf, desktopIds, iconOf, isToolOnly, labelOf, offline, pendingOf, progressOf, type Model } from "./store";
 import type { BrowseFilter } from "./catalogView";
 import { Browse } from "./Browse";
@@ -77,6 +77,8 @@ function InstallFromFolder({ f, m }: { f: FolderActions; m: Model }) {
 export interface OsRowProps {
   info: OsUpdateInfo | null;
   phase: OsPhase;
+  /** ARMORY-OSUPD-1: "The BattalionOS X update was refused: <reason>" while it stands (no Try again), else null. */
+  refused?: string | null;
   install(): void;
   dismiss(): void;
   /** BOS-NIGHTLY-CHANNEL-1: pick the OS's update channel (the app pages' channel picker). */
@@ -131,8 +133,14 @@ function OsRow({ m, os }: { m: Model; os: OsRowProps }) {
       )}
       {os.setChannel && (info.channels ?? []).length > 1 && <ChannelPicker id={OS_ROW} channels={info.channels!} channel={info.channel ?? "stable"} note={null} disabled={working} onPick={(c) => os.setChannel!(c)} />}
       {working && <Progress m={m} id={OS_ROW} fallback="Updating" />}
+      {os.refused && !working && <RefusalBanner text={os.refused} onDismiss={os.dismiss} />}
       {os.phase.kind === "failed" && (
-        <RefusalBanner text={`Update failed: ${os.phase.error}`} onDismiss={os.dismiss} />
+        <RefusalBanner text={`${isRefusal(os.phase.error) ? "Update refused" : "Update failed"}: ${withoutCode(os.phase.error)}`} onDismiss={os.dismiss} />
+      )}
+      {info.error && !working && (
+        <p className="px-1 text-xs text-muted-foreground" data-os-check-error>
+          {info.error}
+        </p>
       )}
     </div>
   );
