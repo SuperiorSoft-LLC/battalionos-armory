@@ -13,7 +13,7 @@ import type { PcApi } from "./api";
 import { YourPc } from "./YourPc";
 import { pcInstallText, type RouteEffect } from "./pcLink";
 import { personalIds, SHARE_TEXT, SHARE_URL } from "./personal";
-import { confirmText, isRefusal, osRowActions, withoutCode, OS_ROW, type OsPhase, type OsUpdateInfo } from "./osUpdate";
+import { confirmText, isRefusal, lastCheckedText, osRowActions, withoutCode, OS_ROW, type OsPhase, type OsUpdateInfo } from "./osUpdate";
 import { appView, availableOf, desktopIds, iconOf, isToolOnly, labelOf, offline, pendingOf, progressOf, type Model } from "./store";
 import type { BrowseFilter } from "./catalogView";
 import { Browse } from "./Browse";
@@ -83,6 +83,8 @@ export interface OsRowProps {
   dismiss(): void;
   /** BOS-NIGHTLY-CHANNEL-1: pick the OS's update channel (the app pages' channel picker). */
   setChannel?(channel: string): void;
+  /** UPDATE-CHANNELS-2: "Check now": read the OS's feeds again (desktop and phone alike). */
+  check?(): void;
 }
 
 /** BOS-30: BattalionOS itself in Installed. Not an app: its version, "Update to X" (confirmed in words), progress, a plain error with
@@ -103,7 +105,13 @@ function OsRow({ m, os }: { m: Model; os: OsRowProps }) {
         trailing={
           <span className="flex flex-wrap items-center gap-1">
             {working && <Chip tone="blue">{progressOf(m, OS_ROW)?.text ?? "Updating…"}</Chip>}
-            {!info.available && !working && <Chip tone="green">Up to date</Chip>}
+            {info.checking && !working && <Chip tone="blue">Checking…</Chip>}
+            {!info.available && !working && !info.checking && <Chip tone="green">Up to date</Chip>}
+            {os.check && !working && (
+              <Button size="xs" variant="ghost" disabled={info.checking} onClick={() => os.check!()} aria-label="Check for BattalionOS updates now">
+                Check now
+              </Button>
+            )}
             {actions.map((label) => (
               <Button key={label} size="xs" onClick={() => setConfirm(true)} aria-label={label}>
                 {label}
@@ -140,6 +148,11 @@ function OsRow({ m, os }: { m: Model; os: OsRowProps }) {
       {info.error && !working && (
         <p className="px-1 text-xs text-muted-foreground" data-os-check-error>
           {info.error}
+        </p>
+      )}
+      {lastCheckedText(info) && !working && (
+        <p className="px-1 text-xs text-muted-foreground" data-os-last-checked>
+          {lastCheckedText(info)}
         </p>
       )}
     </div>
@@ -193,6 +206,11 @@ function InstalledRow({ m, id, a, details }: { m: Model; id: string; a: ArmoryAc
       </div>
       {busy && <Progress m={m} id={id} fallback={op?.kind === "working" ? VERB[op.op] : "Working"} />}
       <OpError m={m} id={id} a={a} />
+      {inst?.refused && !busy && (
+        <p className="px-1 text-xs text-muted-foreground" data-app-refused={id}>
+          {`${name} ${inst.refused.version} was refused and is not offered again: ${inst.refused.reason}`}
+        </p>
+      )}
       <TrustConfirm m={m} id={id} a={a} />
       {confirm && !busy && (
         <ConfirmBlock

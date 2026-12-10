@@ -37,6 +37,8 @@ export interface InstalledApp {
   origin?: Origin | null;
   /** OS-CLI-ONLY-1: the installed version ships tools only (no window, no process): nothing to open. An older OS sends none. */
   toolOnly?: boolean;
+  /** UPDATE-CHANNELS-2: the offered build this device refused (its signature, hash or key); shown instead of an Update. */
+  refused?: { version: string; reason: string } | null;
 }
 /** ARMORY-TOOLONLY-1: a tool on the BattalionOS Path (`tools.list`, bos.tools): `cli` a command, `mcp` an MCP server. */
 export interface InstalledTool { name: string; kind: "cli" | "mcp"; app?: string }

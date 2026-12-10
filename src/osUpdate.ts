@@ -22,6 +22,21 @@ export interface OsUpdateInfo {
   error?: string | null;
   /** OS-LOCAL-CHANNEL-2: the last installer the OS refused (wrong signing key, broken signature): its version and the reason. */
   refused?: { version: string; reason: string } | null;
+  /** UPDATE-CHANNELS-2: a check is reading the feeds now. Absent on an older OS. */
+  checking?: boolean;
+  /** UPDATE-CHANNELS-2: when the last check ended (ms since the epoch); null before the first. Absent on an older OS. */
+  lastChecked?: number | null;
+}
+
+/** UPDATE-CHANNELS-2: "Last checked 5 min ago" for the OS row; null when the OS never said. */
+export function lastCheckedText(info: OsUpdateInfo | null, now: number = Date.now()): string | null {
+  const t = info?.lastChecked;
+  if (typeof t !== "number" || t <= 0) return null;
+  const min = Math.max(0, Math.floor((now - t) / 60_000));
+  if (min < 1) return "Last checked just now";
+  if (min < 60) return `Last checked ${min} min ago`;
+  const h = Math.floor(min / 60);
+  return h < 24 ? `Last checked ${h} h ago` : `Last checked ${Math.floor(h / 24)} d ago`;
 }
 
 /** OS-LOCAL-CHANNEL-2: the code a failed OS update ends with: `update_refused` (the installer was refused, so the OS dropped the

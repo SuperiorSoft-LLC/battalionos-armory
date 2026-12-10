@@ -197,6 +197,10 @@ export function App({ api }: { api: ArmoryApi }) {
             setOsPhase({ kind: "idle" });
           },
           setChannel: (c) => void api.osUpdateSetChannel(c).then(setOsInfo, (e) => setOsPhase({ kind: "failed", error: errText(e) })),
+          check: () => {
+            setOsInfo((i) => (i ? { ...i, checking: true } : i));
+            void api.osUpdateCheck().then(setOsInfo, (e) => setOsPhase({ kind: "failed", error: errText(e) }));
+          },
         }}
         a={{
           install: (id) => op(id, "install"),
