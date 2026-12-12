@@ -4,7 +4,7 @@
 // main column; permissions in plain words, source and trust, and Manage (channel, roll back, reinstall, remove) beside it. Every
 // action and state of the earlier app page (ARMORY-APP-1 .. UPDATE-LIVE-1) is kept. The phone sibling is AppDetail.phone.tsx; both
 // draw the sections below.
-import { ArrowLeft, ExternalLink, ShieldCheck } from "lucide-react";
+import { ArrowLeft, BookOpen, ExternalLink, ShieldCheck, SquareTerminal } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Button, ConfirmBlock, RefusalBanner } from "../vendor/kit";
 import { entryOf, offersOf, permissionText, sizeText, sourceOf, trustText, type SourceInfo } from "./catalogView";
@@ -137,16 +137,43 @@ export function Section({ title, children }: { title: string; children: ReactNod
   );
 }
 
+/** ARMORY-SEARCH-1: a tools-only app in plain words: "Command-line tool" when it ships a command (or does not say what it ships),
+ *  "MCP server" when it ships only those; null for an app with a window. */
+export function toolKindText(m: Model, id: string): string | null {
+  if (!isToolOnly(m, id)) return null;
+  const tools = toolsOf(m, id);
+  return tools.length > 0 && tools.every((t) => t.kind === "mcp") ? "MCP server" : "Command-line tool";
+}
+
+/** ARMORY-SEARCH-1: a tools-only app with no description still says what it is and how to start it. */
+function toolOnlyText(m: Model, id: string): string {
+  const cmds = toolsOf(m, id).filter((t) => t.kind === "cli").map((t) => t.name);
+  if (toolKindText(m, id) === "MCP server") return "An MCP server: it has no window. Agents and apps that speak MCP use it once it is installed.";
+  return cmds.length
+    ? `A command-line tool: it has no window. Start it by typing ${cmds.map((c) => `“${c}”`).join(" or ")} in a terminal.`
+    : "A command-line tool: it has no window. Its commands run in a terminal.";
+}
+
 export function About({ d }: { d: Detail }) {
-  const { entry } = d;
+  const { entry, m, id } = d;
+  const toolOnly = isToolOnly(m, id);
   const text = entry?.description || entry?.summary;
   return (
-    <Section title="About this app">
-      <p className="text-sm leading-relaxed whitespace-pre-line text-muted-foreground">{text || "The publisher wrote no description."}</p>
-      {entry?.homepage && (
-        <a href={entry.homepage} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 self-start text-sm text-primary hover:underline">
-          Website <ExternalLink className="size-3.5" />
-        </a>
+    <Section title={toolOnly ? "About this tool" : "About this app"}>
+      <p className="text-sm leading-relaxed whitespace-pre-line text-muted-foreground">{text || (toolOnly ? toolOnlyText(m, id) : "The publisher wrote no description.")}</p>
+      {(entry?.homepage || entry?.docs) && (
+        <div className="flex flex-wrap gap-x-4 gap-y-1">
+          {entry?.docs && (
+            <a href={entry.docs} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm text-primary hover:underline" data-docs-link>
+              <BookOpen className="size-3.5" aria-hidden /> Documentation
+            </a>
+          )}
+          {entry?.homepage && (
+            <a href={entry.homepage} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm text-primary hover:underline">
+              Website <ExternalLink className="size-3.5" />
+            </a>
+          )}
+        </div>
       )}
     </Section>
   );
@@ -196,6 +223,12 @@ export function Tools({ d }: { d: Detail }) {
         </ul>
       )}
       <p className="text-sm text-muted-foreground">{onDevice(d.m, d.id) ? "Available on the BattalionOS Path." : tools.length > 0 ? "Installing adds these to the BattalionOS Path." : "Installing adds its tools to the BattalionOS Path."}</p>
+      {/* ARMORY-SEARCH-1: how to start it, since there is no Open button. */}
+      {onDevice(d.m, d.id) && tools.some((t) => t.kind === "cli") && (
+        <p className="text-sm text-muted-foreground" data-try-command>
+          Try it: open a terminal and type <code className="rounded bg-muted px-1 font-mono text-foreground">{tools.find((t) => t.kind === "cli")!.name}</code>.
+        </p>
+      )}
     </Section>
   );
 }
@@ -309,7 +342,14 @@ export function DetailHeader({ d, phone }: { d: Detail; phone?: boolean }) {
         <span className="truncate text-sm text-primary">{entry?.publisher || "Unknown publisher"}</span>
         <span className="flex flex-wrap items-center gap-2">
           <StateChip m={m} id={id} />
-          <ToolBadge m={m} id={id} />
+          {/* ARMORY-SEARCH-1: the page says in words what a tools-only app is (cards keep the short Tool badge). */}
+          {toolKindText(m, id) ? (
+            <span className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium text-muted-foreground" data-tool-kind={id}>
+              <SquareTerminal className="size-3.5" aria-hidden /> {toolKindText(m, id)}
+            </span>
+          ) : (
+            <ToolBadge m={m} id={id} />
+          )}
         </span>
       </div>
     </div>

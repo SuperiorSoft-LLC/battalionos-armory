@@ -5,7 +5,7 @@
 import { Boxes, CloudOff, SearchX, Search, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button, EmptyState } from "../vendor/kit";
-import { sourceOptions, type BrowseFilter, type BrowseSection } from "./catalogView";
+import { searchSuggestions, sourceOptions, type BrowseFilter, type BrowseSection } from "./catalogView";
 import type { LocalRepo } from "./types";
 import type { Model } from "./store";
 import type { ArmoryActions } from "./parts";
@@ -112,13 +112,56 @@ export function browseState({ m, a, filter, setFilter, empty, phone, sections = 
       <EmptyState
         icon={<SearchX />}
         title={filter.query ? `No apps match “${filter.query.trim()}”` : "No apps from this source"}
-        hint={filter.source ? "Try All sources." : "Check the spelling, or search by publisher."}
+        hint={filter.source ? "Try All sources." : "Check the spelling, or search by what the app does or who publishes it."}
         action={
-          <Button size="sm" variant="outline" onClick={() => setFilter({ query: "", source: null })}>
-            Clear search and filter
-          </Button>
+          <div className="flex flex-col items-center gap-3">
+            {filter.query.trim() && <SearchSuggestions m={m} filter={filter} setFilter={setFilter} />}
+            <Button size="sm" variant="outline" onClick={() => setFilter({ query: "", source: null })}>
+              Clear search and filter
+            </Button>
+          </div>
         }
       />
     );
   return null;
+}
+
+/** ARMORY-SEARCH-1: what an empty search offers: "Did you mean" a nearby word the catalog uses, the catalog's own words to try, and
+ *  All sources when a source filter is on. Each is one tap that runs that search. */
+export function SearchSuggestions({ m, filter, setFilter }: Pick<BrowseProps, "m" | "filter" | "setFilter">) {
+  const { didYouMean, tryWords } = searchSuggestions(m, filter);
+  const chip = "inline-flex h-8 items-center rounded-full border bg-card px-3 text-xs text-muted-foreground hover:bg-muted hover:text-foreground";
+  if (!didYouMean && !tryWords.length && !filter.source) return null;
+  return (
+    <div className="flex max-w-md flex-col items-center gap-2 text-sm" data-search-suggestions>
+      {didYouMean && (
+        <p>
+          Did you mean{" "}
+          <button type="button" className="font-medium text-primary hover:underline" onClick={() => setFilter({ ...filter, query: didYouMean })} data-did-you-mean={didYouMean}>
+            {didYouMean}
+          </button>
+          ?
+        </p>
+      )}
+      {filter.source && (
+        <button type="button" className={chip} onClick={() => setFilter({ ...filter, source: null })} data-search-all-sources>
+          Search all sources
+        </button>
+      )}
+      {tryWords.length > 0 && (
+        <div className="flex flex-col items-center gap-1.5">
+          <span className="text-xs text-muted-foreground">Try</span>
+          <ul aria-label="Searches to try" className="flex flex-wrap justify-center gap-2">
+            {tryWords.map((w) => (
+              <li key={w}>
+                <button type="button" className={chip} onClick={() => setFilter({ ...filter, query: w })} data-try-search={w}>
+                  {w}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
 }

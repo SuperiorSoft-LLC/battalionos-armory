@@ -10,6 +10,7 @@ import { appView, availableOf, compareVersions, entryOf, isToolOnly, labelOf, ne
 
 export { entryOf };
 import { PC_OFFLINE } from "./pcLink";
+import { score, suggestionsFor, type Suggestions } from "./search";
 
 export type SourceKind = "github" | "local" | "pc" | "web" | "file";
 /** Where an app comes from, as its badge says it. `key` is what the source filter picks; `short` fits on a card. */
@@ -54,12 +55,17 @@ export function sourceOptions(m: Model): (SourceInfo & { count: number })[] {
   return [...out.values()];
 }
 
-/** The search: every word of the query is found in the name, id, publisher, summary or category. */
+/** ARMORY-SEARCH-1: the search (search.ts): every word of the query is found, forgivingly, in the name, id, publisher, summary,
+ *  description, category, keywords and tags, the commands the app ships, or the source badge. */
 export function matches(m: Model, e: CatalogEntry, query: string): boolean {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  if (!words.length) return true;
-  const hay = [labelOf(m, e.id), e.id, e.publisher, e.summary, e.category, sourceOf(e).label].filter(Boolean).join(" ").toLowerCase();
-  return words.every((w) => hay.includes(w));
+  return searchScore(m, e, query) > 0;
+}
+const searchScore = (m: Model, e: CatalogEntry, query: string): number => score(e, { name: labelOf(m, e.id), source: sourceOf(e).label }, query);
+
+/** ARMORY-SEARCH-1: what a search that found nothing offers (a nearby word, the catalog's words to try), over the filtered apps. */
+export function searchSuggestions(m: Model, f: BrowseFilter): Suggestions {
+  const all = mergedEntries(m);
+  return suggestionsFor(f.source ? all.filter((e) => sourceOf(e).key === f.source) : all, f.query);
 }
 
 /** ARMORY-BROWSE-1: each app once (catalog order of its first listing), as the entry `entryOf` picks. */
@@ -176,7 +182,14 @@ export function browseView(m: Model, f: BrowseFilter, repos?: LocalRepo[] | null
   const all = mergedEntries(m);
   const bySource = f.source ? all.filter((e) => sourceOf(e).key === f.source) : all;
   const searching = f.query.trim().length > 0;
-  const found = searching ? bySource.filter((e) => matches(m, e, f.query)) : bySource;
+  // ARMORY-SEARCH-1: best match first; an equal match keeps the catalog order.
+  const found = searching
+    ? bySource
+        .map((e, i) => ({ e, i, s: searchScore(m, e, f.query) }))
+        .filter((x) => x.s > 0)
+        .sort((a, b) => b.s - a.s || a.i - b.i)
+        .map((x) => x.e)
+    : bySource;
   const featured = featuredOf(m, bySource);
   return {
     hero: searching || bySource.length < HERO_MIN ? null : (featured[0] ?? null),
