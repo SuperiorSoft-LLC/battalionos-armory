@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MPL-2.0
+// SPDX-License-Identifier: Apache-2.0
 // An app's icon: its own picture when the manifest or catalog has one, else the generic glyph.
 import { AppWindow } from "lucide-react";
 

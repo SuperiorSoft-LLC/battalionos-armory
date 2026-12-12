@@ -1,169 +1,61 @@
-// SPDX-License-Identifier: MPL-2.0
-// The Armory: Browse and Installed lists, My apps and Local repos, an app page with Install, Update, Roll back and Remove (real
-// progress, the error text and Retry), the BattalionOS row with its channel, and an offline notice. Ported from the OS shell's
-// Armory panel (BOS-10 .. BOS-ARMORY-APP-1); it now fills the Armory's own standard app window. An install that succeeds puts the
-// icon on the desktop by itself; the page then offers Open.
-import { ArrowLeft, Boxes, CloudOff } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { Button, Chip, ConfirmBlock, EmptyState, Input, ListRow, ProgressLine, RefusalBanner, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Tabs, TabsContent, TabsList, TabsTrigger } from "../vendor/kit";
+// SPDX-License-Identifier: Apache-2.0
+// The Armory: Browse (a store: search, source filter, a featured banner and rows of app cards, ARMORY-UI-1), Installed (a compact
+// manage list), My apps and Local repos, an app page with Install, Update, Roll back and Remove (real progress, the error text and
+// Retry), the BattalionOS row with its channel, and an offline notice. Ported from the OS shell's Armory panel (BOS-10 ..
+// BOS-ARMORY-APP-1); it fills the Armory's own standard app window. An install that succeeds puts the icon on the desktop by
+// itself; the page then offers Open. Browse and the app page have phone siblings (*.phone.tsx), picked by layout.ts alone.
+import { Boxes, CloudOff, FileUp } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Button, Chip, ConfirmBlock, EmptyState, Input, RefusalBanner, Tabs, TabsContent, TabsList, TabsTrigger } from "../vendor/kit";
 import { AppIcon } from "./AppIcon";
-import type { ArmoryOp, FolderRequest, FolderResult, LocalRepo } from "./types";
+import type { LocalRepo, NoticesState } from "./types";
+import type { PcApi } from "./api";
+import { YourPc } from "./YourPc";
+import { pcInstallText, type RouteEffect } from "./pcLink";
 import { personalIds, SHARE_TEXT, SHARE_URL } from "./personal";
-import { confirmText, osRowActions, OS_ROW, type OsPhase, type OsUpdateInfo } from "./osUpdate";
-import { appView, availableOf, browseIds, channelNoteOf, channelsOf, channelText, desktopIds, iconOf, labelOf, offline, pendingOf, previousOf, progressOf, folderProgressId, waitText, type Model } from "./store";
+import { confirmText, isRefusal, lastCheckedText, osRowActions, withoutCode, OS_ROW, type OsPhase, type OsUpdateInfo } from "./osUpdate";
+import { appView, availableOf, desktopIds, iconOf, isToolOnly, labelOf, offline, pendingOf, progressOf, type Model } from "./store";
+import type { BrowseFilter } from "./catalogView";
+import { Browse } from "./Browse";
+import { BrowsePhone } from "./Browse.phone";
+import { AppDetail } from "./AppDetail";
+import { AppDetailPhone } from "./AppDetail.phone";
+import { useLayout } from "./layout";
+import { ChannelPicker, OpError, Progress, StateChip, useFolderInstall, VERB, WrapRow, type ArmoryActions, type FolderActions } from "./parts";
+import { plainUpdateShown } from "./compat";
+import { LocalUpdateButton, NeedsChip, TrustConfirm } from "./compatParts";
 
-export interface ArmoryActions {
-  install(id: string): void;
-  update(id: string): void;
-  /** UPDATE-LIVE-1 "Update now": the app checkpoints at once and is updated. */
-  updateNow(id: string): void;
-  /** UPDATE-LIVE-1 "Later": the update applies by itself at the app's next start or idle moment. */
-  later(id: string): void;
-  rollback(id: string): void;
-  /** ARMORY-CHANNEL-SWITCH: move the app to another channel (installs nothing). */
-  setChannel(id: string, channel: string): void;
-  remove(id: string): void;
-  /** Clears a failed action's error. */
-  dismiss(id: string): void;
-  open(id: string): void;
-  reload(): void;
-}
-
-const VERB: Record<ArmoryOp, string> = { install: "Install", update: "Update", rollback: "Roll back", remove: "Remove" };
-
-function StateChip({ m, id }: { m: Model; id: string }) {
-  const v = appView(m, id);
-  const op = m.ops[id];
-  if (op?.kind === "working") return <Chip tone="blue">{progressOf(m, id)?.text ?? `${VERB[op.op]}…`}</Chip>;
-  if (v.kind === "installed" && pendingOf(m, id)) return <Chip tone="amber">Updates to {pendingOf(m, id)} when idle</Chip>;
-  if (v.kind === "installed") return <Chip tone={availableOf(m, id) ? "amber" : "green"}>{availableOf(m, id) ? `Update ${availableOf(m, id)}` : v.running ? "Running" : "Installed"}</Chip>;
-  if (v.kind === "installing") return <Chip tone="blue">{v.stage}…</Chip>;
-  if (v.kind === "failed") return <Chip tone="red">Failed</Chip>;
-  if (v.kind === "incompatible") return <Chip tone="neutral">Not compatible</Chip>;
-  if (v.kind === "unavailable") return <Chip tone="neutral">Not available</Chip>;
-  return null;
-}
-
-/** The real progress of whatever is running for this app: a filling bar while bytes are known, a moving one for the other steps. */
-function Progress({ m, id, fallback }: { m: Model; id: string; fallback: string }) {
-  const p = progressOf(m, id);
-  return (
-    <div className="flex flex-col gap-1" aria-live="polite">
-      <ProgressLine value={p?.percent ?? null} />
-      <span className="text-xs text-muted-foreground">{p?.text ?? `${fallback}…`}</span>
-    </div>
-  );
-}
-
-/** A failed update, rollback or remove: the Armory's text, Retry (same action again) and Dismiss. */
-function OpError({ m, id, a }: { m: Model; id: string; a: ArmoryActions }) {
-  const op = m.ops[id];
-  if (op?.kind === "not-ready") {
-    // UPDATE-LIVE-1: not a failure. The new version is downloaded; the app is still working and keeps working.
-    return (
-      <div className="flex flex-col gap-1" role="status">
-        <span className="text-sm">{waitText(labelOf(m, id), op.reason, op.etaMs)} Version {op.version} is downloaded and ready.</span>
-        <div className="flex gap-2">
-          <Button size="sm" onClick={() => a.updateNow(id)}>
-            Update now
-          </Button>
-          <Button size="sm" variant="outline" onClick={() => a.later(id)}>
-            Later
-          </Button>
-        </div>
-      </div>
-    );
-  }
-  if (op?.kind !== "failed") return null;
-  const retry = { install: a.install, update: a.update, rollback: a.rollback, remove: a.remove }[op.op];
-  return (
-    <div className="flex flex-col gap-1">
-      <RefusalBanner text={`${VERB[op.op]} failed: ${op.error}`} onDismiss={() => a.dismiss(id)} />
-      <Button size="sm" variant="outline" className="self-start" onClick={() => retry(id)}>
-        Retry
-      </Button>
-    </div>
-  );
-}
-
-/** ARMORY-LOCAL-2: what "Install from folder…" can do (the host's os_install_from_folder). */
-export interface FolderActions {
-  install(req: FolderRequest): Promise<FolderResult>;
-  /** An app was installed or replaced: the lists are read again. */
-  changed(): void;
-  /** REF-UI-5: the host answered for this app: its op state (and the progress it reported) ends, like any app op. */
-  settled?(id: string): void;
-}
-
-/** ARMORY-LOCAL-2: run one folder install, asking for each confirm the host needs, then report. */
-function useFolderInstall(f: FolderActions | undefined, m: Model) {
-  const [ask, setAsk] = useState<{ req: FolderRequest; message: string; kind: "unsigned" | "replacesCatalog" } | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  // REF-UI-5: reports already in the model when this run started (a failed earlier run's) are not this run's.
-  const before = useRef<string[]>([]);
-  const run = (req: FolderRequest) => {
-    if (!f) return;
-    before.current = Object.keys(m.progress);
-    setBusy(true);
-    setError(null);
-    setDone(null);
-    f.install(req).then(
-      (r) => {
-        setBusy(false);
-        if ("confirm" in r) setAsk({ req: { ...req, path: r.path }, message: r.message, kind: r.confirm });
-        else if ("ok" in r) {
-          setAsk(null);
-          f.settled?.(r.id);
-          setDone(r.from ? `${r.id} ${r.version} installed from the folder (was ${r.from}).` : `${r.id} ${r.version} installed from the folder.`);
-          f.changed();
-        }
-      },
-      (e) => {
-        setBusy(false);
-        setError(String(e));
-      },
-    );
-  };
-  // The person answered: the ask goes at once (a further ask from the host shows again); the progress takes its place.
-  const agree = () => {
-    if (!ask) return;
-    setAsk(null);
-    run(ask.kind === "unsigned" ? { ...ask.req, allowUnsigned: true } : { ...ask.req, replaceCatalog: true });
-  };
-  const view = (
-    <>
-      {busy && <Progress m={m} id={folderProgressId(m, [OS_ROW, ...before.current]) ?? ""} fallback="Installing" />}
-      {error && <RefusalBanner text={`Not installed: ${error}`} onDismiss={() => setError(null)} />}
-      {done && (
-        <div role="status" className="rounded-lg border bg-card p-2 text-xs text-muted-foreground">
-          {done}
-        </div>
-      )}
-      {ask && (
-        <div role="alertdialog" aria-label={ask.kind === "unsigned" ? "Unsigned local app" : "Replace the catalog app"} className="flex flex-col gap-2 rounded-lg border bg-card p-3 text-sm">
-          <span className="font-medium">{ask.kind === "unsigned" ? "Unsigned local app" : "Replace the catalog app?"}</span>
-          <span>{ask.message}</span>
-          <span className="truncate font-mono text-xs text-muted-foreground">{ask.req.path}</span>
-          <div className="flex gap-2">
-            <Button size="sm" variant={ask.kind === "unsigned" ? "destructive" : "default"} onClick={agree}>
-              {ask.kind === "unsigned" ? "Install anyway" : "Replace it"}
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => setAsk(null)}>
-              Cancel
-            </Button>
-          </div>
-        </div>
-      )}
-    </>
-  );
-  return { run, view, busy };
-}
+// Moved to parts.tsx by ARMORY-UI-1; still exported from here for whoever imported them from the Armory.
+export { ChannelPicker, type ArmoryActions, type FolderActions };
 
 /** ARMORY-LOCAL-2: the "Install from folder…" bar (a folder, or a .bosapp package file). */
 function InstallFromFolder({ f, m }: { f: FolderActions; m: Model }) {
   const { run, view, busy } = useFolderInstall(f, m);
+  // ARMORY-PC-1: a package the OS handed over (opened with BattalionOS, shared, or picked on the phone) installs at once, through
+  // the same checks and confirms as a picked one.
+  const [handed, setHanded] = useState<string | null>(null);
+  useEffect(() => {
+    const p = f.incoming;
+    if (!p) return;
+    if ("error" in p) setHanded(p.error);
+    else {
+      setHanded(null);
+      run({ path: p.path });
+    }
+  }, [f.incoming?.n]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (f.pick)
+    return (
+      <div className="flex flex-col gap-2" data-install-from-file>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => f.pick!()}>
+            <FileUp /> Install from file…
+          </Button>
+          <span className="min-w-0 text-xs text-muted-foreground">An app package (.bosapp) on this phone.</span>
+        </div>
+        {handed && <RefusalBanner text={`Not installed: ${handed}`} onDismiss={() => setHanded(null)} />}
+        {view}
+      </div>
+    );
   return (
     <div className="flex flex-col gap-2" data-install-from-folder>
       <div className="flex flex-wrap items-center gap-2">
@@ -175,113 +67,8 @@ function InstallFromFolder({ f, m }: { f: FolderActions; m: Model }) {
         </Button>
         <span className="text-xs text-muted-foreground">An app you built: its folder, its dist folder, or the .bosapp.</span>
       </div>
+      {handed && <RefusalBanner text={`Not installed: ${handed}`} onDismiss={() => setHanded(null)} />}
       {view}
-    </div>
-  );
-}
-
-function AppPage({ m, id, a, back, folder }: { m: Model; id: string; a: ArmoryActions; back: () => void; folder?: FolderActions }) {
-  const local = m.installed.find((x) => x.id === id)?.local;
-  const reinstall = useFolderInstall(folder, m);
-  const v = appView(m, id);
-  const op = m.ops[id];
-  const entry = m.catalog?.apps.find((c) => c.id === id);
-  const newer = availableOf(m, id);
-  const prev = previousOf(m, id);
-  const channels = channelsOf(m, id);
-  const channel = m.installed.find((x) => x.id === id)?.channel || "stable";
-  const note = channelText(channelNoteOf(m, id));
-  const busy = op?.kind === "working" || v.kind === "installing";
-  const [confirm, setConfirm] = useState(false);
-  return (
-    <div className="flex flex-col gap-3 p-4">
-      <Button variant="ghost" size="sm" className="self-start" onClick={back}>
-        <ArrowLeft /> Back
-      </Button>
-      <div className="flex items-center gap-3">
-        <span className="grid size-12 shrink-0 place-items-center rounded-xl border bg-card text-muted-foreground">
-          <AppIcon icon={iconOf(m, id)} />
-        </span>
-        <div className="min-w-0">
-          <h2 className="truncate text-lg font-semibold">{labelOf(m, id)}</h2>
-          {(entry?.publisher || entry?.summary) && <p className="truncate text-xs text-muted-foreground">{[entry.publisher, entry.summary].filter(Boolean).join(" · ")}</p>}
-        </div>
-      </div>
-      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        <span className="font-mono">{id}</span>
-        {entry && !entry.fromLocalRepo && <span>· from {entry.source}</span>}
-        {entry?.fromLocalRepo && <Chip tone="blue">{entry.label ?? "Local, built on this machine"}</Chip>}
-        {entry?.fromLocalRepo && <span>· {entry.source.replace(/^local:/, "")}</span>}
-        {local && <Chip tone="blue">Local</Chip>}
-        {local && <span className="truncate">· from {local.path}{local.signing === "trusted" ? "" : " (unsigned)"}</span>}
-        {v.kind === "installed" && <span>· version {v.version}</span>}
-        {v.kind !== "installed" && entry?.version && <span>· latest {entry.version}</span>}
-        <StateChip m={m} id={id} />
-      </div>
-      {v.kind === "installed" && channels.length > 0 && <ChannelPicker id={id} channels={channels} channel={channel} note={note} disabled={busy} onPick={(c) => a.setChannel(id, c)} />}
-      {busy && <Progress m={m} id={id} fallback={op?.kind === "working" ? VERB[op.op] : v.kind === "installing" ? v.stage : "Working"} />}
-      {v.kind === "failed" && !op && <RefusalBanner text={`Install failed: ${v.error}`} onDismiss={() => a.dismiss(id)} />}
-      <OpError m={m} id={id} a={a} />
-      {reinstall.view}
-      {confirm && !busy && (
-        <ConfirmBlock
-          label={`Remove ${labelOf(m, id)}`}
-          text={`Remove ${labelOf(m, id)}? Its data stays, so installing it again finds it.`}
-          confirm="Remove"
-          destructive
-          onConfirm={() => {
-            setConfirm(false);
-            a.remove(id);
-          }}
-          onCancel={() => setConfirm(false)}
-        />
-      )}
-      <div className="flex flex-wrap gap-2">
-        {v.kind === "available" && <Button onClick={() => a.install(id)}>Install</Button>}
-        {v.kind === "failed" && !op && <Button onClick={() => a.install(id)}>Retry</Button>}
-        {v.kind === "installed" && !busy && <Button onClick={() => a.open(id)}>Open</Button>}
-        {v.kind === "installed" && !busy && newer && !note && <Button variant="secondary" onClick={() => a.update(id)}>Update to {newer}</Button>}
-        {v.kind === "installed" && !busy && prev && (
-          <Button variant="outline" onClick={() => a.rollback(id)}>
-            Roll back to {prev}
-          </Button>
-        )}
-        {v.kind === "installed" && !busy && local && folder && (
-          <Button variant="outline" disabled={reinstall.busy} onClick={() => reinstall.run({ path: local.path })}>
-            Reinstall from folder
-          </Button>
-        )}
-        {(v.kind === "installed" || v.kind === "failed") && !busy && (
-          <Button variant="outline" onClick={() => setConfirm(true)}>
-            Remove
-          </Button>
-        )}
-        {v.kind === "unavailable" && <span className="text-sm text-muted-foreground">{v.reason}</span>}
-        {v.kind === "incompatible" && <span className="text-sm text-muted-foreground">This app needs a different BattalionOS version.</span>}
-      </div>
-    </div>
-  );
-}
-
-/** ARMORY-CHANNEL-SWITCH: the channel an installed app follows. Switching installs nothing; the note says when the channel has
- *  no build yet or is behind the installed version (then no update is offered). */
-export function ChannelPicker({ id, channels, channel, note, disabled, onPick }: { id: string; channels: string[]; channel: string; note: string | null; disabled?: boolean; onPick: (c: string) => void }) {
-  return (
-    <div className="flex flex-wrap items-center gap-2 text-sm">
-      <span className="text-muted-foreground">Channel</span>
-      <Select value={channel} disabled={disabled} onValueChange={(c) => c !== channel && onPick(c)}>
-        <SelectTrigger size="sm" aria-label={`Channel of ${id}`} className="w-36">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {channels.map((c) => (
-            <SelectItem key={c} value={c}>
-              {c}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      {note && <span className="text-xs text-muted-foreground">{note}</span>}
     </div>
   );
 }
@@ -290,10 +77,14 @@ export function ChannelPicker({ id, channels, channel, note, disabled, onPick }:
 export interface OsRowProps {
   info: OsUpdateInfo | null;
   phase: OsPhase;
+  /** ARMORY-OSUPD-1: "The BattalionOS X update was refused: <reason>" while it stands (no Try again), else null. */
+  refused?: string | null;
   install(): void;
   dismiss(): void;
   /** BOS-NIGHTLY-CHANNEL-1: pick the OS's update channel (the app pages' channel picker). */
   setChannel?(channel: string): void;
+  /** UPDATE-CHANNELS-2: "Check now": read the OS's feeds again (desktop and phone alike). */
+  check?(): void;
 }
 
 /** BOS-30: BattalionOS itself in Installed. Not an app: its version, "Update to X" (confirmed in words), progress, a plain error with
@@ -307,13 +98,20 @@ function OsRow({ m, os }: { m: Model; os: OsRowProps }) {
   const actions = osRowActions(info, os.phase);
   return (
     <div className="flex flex-col gap-1" data-installed={OS_ROW}>
-      <ListRow
-        row={{ id: OS_ROW, title: "BattalionOS", subtitle: `version ${info.current}` }}
+      <WrapRow
+        title="BattalionOS"
+        subtitle={`version ${info.current}`}
         icon={<Boxes className="size-5" />}
         trailing={
-          <span className="flex items-center gap-1">
+          <span className="flex flex-wrap items-center gap-1">
             {working && <Chip tone="blue">{progressOf(m, OS_ROW)?.text ?? "Updating…"}</Chip>}
-            {!info.available && !working && <Chip tone="green">Up to date</Chip>}
+            {info.checking && !working && <Chip tone="blue">Checking…</Chip>}
+            {!info.available && !working && !info.checking && <Chip tone="green">Up to date</Chip>}
+            {os.check && !working && (
+              <Button size="xs" variant="ghost" disabled={info.checking} onClick={() => os.check!()} aria-label="Check for BattalionOS updates now">
+                Check now
+              </Button>
+            )}
             {actions.map((label) => (
               <Button key={label} size="xs" onClick={() => setConfirm(true)} aria-label={label}>
                 {label}
@@ -343,75 +141,142 @@ function OsRow({ m, os }: { m: Model; os: OsRowProps }) {
       )}
       {os.setChannel && (info.channels ?? []).length > 1 && <ChannelPicker id={OS_ROW} channels={info.channels!} channel={info.channel ?? "stable"} note={null} disabled={working} onPick={(c) => os.setChannel!(c)} />}
       {working && <Progress m={m} id={OS_ROW} fallback="Updating" />}
+      {os.refused && !working && <RefusalBanner text={os.refused} onDismiss={os.dismiss} />}
       {os.phase.kind === "failed" && (
-        <RefusalBanner text={`Update failed: ${os.phase.error}`} onDismiss={os.dismiss} />
+        <RefusalBanner text={`${isRefusal(os.phase.error) ? "Update refused" : "Update failed"}: ${withoutCode(os.phase.error)}`} onDismiss={os.dismiss} />
+      )}
+      {info.error && !working && (
+        <p className="px-1 text-xs text-muted-foreground" data-os-check-error>
+          {info.error}
+        </p>
+      )}
+      {lastCheckedText(info) && !working && (
+        <p className="px-1 text-xs text-muted-foreground" data-os-last-checked>
+          {lastCheckedText(info)}
+        </p>
       )}
     </div>
   );
 }
 
-export function Armory({ m, a, osRow, repos, folder }: { m: Model; a: ArmoryActions; osRow?: OsRowProps; repos?: LocalRepoActions; folder?: FolderActions }) {
+/** ARMORY-UI-1: one row of Installed, the compact manage list (visibly not Browse): a small icon, the name (opens its page), the
+ *  version, the update badge, then Update, Open and Remove. Remove asks first, in place. */
+function InstalledRow({ m, id, a, details }: { m: Model; id: string; a: ArmoryActions; details: (id: string) => void }) {
+  const [confirm, setConfirm] = useState(false);
+  const op = m.ops[id];
+  const v = appView(m, id);
+  const busy = op?.kind === "working" || v.kind === "installing";
+  const newer = availableOf(m, id);
+  const inst = m.installed.find((x) => x.id === id);
+  const name = labelOf(m, id);
+  return (
+    <li className="flex flex-col gap-2 px-3 py-2" data-installed={id}>
+      {/* Narrow (a phone): the badges and buttons wrap under the name instead of squeezing it. */}
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+        <span className="grid size-8 shrink-0 place-items-center rounded-lg border bg-raised text-muted-foreground">
+          <AppIcon icon={iconOf(m, id)} className="size-5" />
+        </span>
+        <button type="button" className="flex min-w-32 flex-1 items-baseline gap-2 text-left hover:underline" onClick={() => details(id)} aria-label={`Open ${name} page`}>
+          <span className="truncate text-sm font-medium">{name}</span>
+          <span className="shrink-0 font-mono text-xs text-muted-foreground">{inst?.version}</span>
+        </button>
+        <span className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1">
+          {inst?.personal && <Chip tone="neutral">Personal</Chip>}
+          {inst?.local && <Chip tone="neutral">Local</Chip>}
+          {/* A plain "Installed" chip says no more than Open does; running, the update badge, progress and failure still show. */}
+          {!(v.kind === "installed" && !isToolOnly(m, id) && !v.running && !newer && !pendingOf(m, id) && !op) && <StateChip m={m} id={id} />}
+          {!busy && <NeedsChip m={m} id={id} />}
+          {!busy && plainUpdateShown(m, id, newer) && (
+            <Button size="xs" onClick={() => a.update(id)} aria-label={`Update ${name}`}>
+              Update
+            </Button>
+          )}
+          <LocalUpdateButton m={m} id={id} a={a} />
+          {v.kind === "installed" && !busy && !isToolOnly(m, id) && (
+            <Button size="xs" variant="outline" onClick={() => a.open(id)} aria-label={`Open ${name}`}>
+              Open
+            </Button>
+          )}
+          {!busy && (
+            <Button size="xs" variant="ghost" onClick={() => setConfirm(true)} aria-label={`Remove ${name}`}>
+              Remove
+            </Button>
+          )}
+        </span>
+      </div>
+      {busy && <Progress m={m} id={id} fallback={op?.kind === "working" ? VERB[op.op] : "Working"} />}
+      <OpError m={m} id={id} a={a} />
+      {inst?.refused && !busy && (
+        <p className="px-1 text-xs text-muted-foreground" data-app-refused={id}>
+          {`${name} ${inst.refused.version} was refused and is not offered again: ${inst.refused.reason}`}
+        </p>
+      )}
+      <TrustConfirm m={m} id={id} a={a} />
+      {confirm && !busy && (
+        <ConfirmBlock
+          label={`Remove ${name}`}
+          text={`Remove ${name}? Its data stays, so installing it again finds it.`}
+          confirm="Remove"
+          destructive
+          onConfirm={() => {
+            setConfirm(false);
+            a.remove(id);
+          }}
+          onCancel={() => setConfirm(false)}
+        />
+      )}
+    </li>
+  );
+}
+
+/** ARMORY-PC-1: what the Your PC tab needs: the OS's calls, what this device has, and the notices state. Absent: no tab (an OS
+ *  before bos.armory 1.1, or one that does not grant this app `armory.pc`; the OS's built-in panel serves Your PC there). */
+export interface PcProps {
+  api: PcApi;
+  canScan: boolean;
+  notices: NoticesState | null;
+  changed(): void;
+}
+
+/** ARMORY-PC-1: the tab row's triggers: a clean pill when selected (no border), never squeezed (the row scrolls on a phone). A tap
+ *  counts as :focus-visible on a phone, and the kit's focus ring (border, outline, ring) was clipped by the scrolling row into two
+ *  orange bars at the pill's sides: the keyboard focus is shown as an underline instead. */
+const TAB = "flex-none rounded-full px-3 data-active:border-transparent dark:data-active:border-transparent focus-visible:border-transparent focus-visible:outline-none focus-visible:ring-0 focus-visible:underline focus-visible:underline-offset-4";
+
+export function Armory({ m, a, osRow, repos, folder, pc, route }: { m: Model; a: ArmoryActions; osRow?: OsRowProps; repos?: LocalRepoActions; folder?: FolderActions; pc?: PcProps; /** ARMORY-PC-1: what the OS handed over last (`n` grows each time). */ route?: (RouteEffect & { n: number }) | null }) {
   const [page, setPage] = useState<string | null>(null);
+  const [tab, setTab] = useState("browse");
+  const [offer, setOffer] = useState<{ text: string; n: number } | null>(null);
+  // ARMORY-PC-1: a route from the OS (Connect to PC, a deep link, a scan, a PC notice, a package file) picks the tab and the page.
+  useEffect(() => {
+    if (!route) return;
+    if (route.tab && (route.tab !== "pc" || pc)) setTab(route.tab);
+    if (route.page !== undefined) setPage(route.page);
+    if (route.pair !== undefined) setOffer((o) => ({ text: route.pair!, n: (o?.n ?? 0) + 1 }));
+  }, [route?.n]); // eslint-disable-line react-hooks/exhaustive-deps
+  // ARMORY-UI-1: the search and the source filter belong here (one owner), so a visit to an app page keeps them.
+  const [filter, setFilter] = useState<BrowseFilter>({ query: "", source: null });
+  // ARMORY-BROWSE-1: Browse gives each linked local repo its section (an empty one shows a hint), read again with the catalog.
+  const [repoList, setRepoList] = useState<LocalRepo[] | null>(null);
+  useEffect(() => {
+    repos?.list().then(setRepoList, () => setRepoList(null));
+  }, [m.catalog]); // eslint-disable-line react-hooks/exhaustive-deps
+  const phone = useLayout() === "phone";
   const off = offline(m);
-  const browse = browseIds(m);
   const installed = desktopIds(m);
   // ARMORY-OSROW-1: the count is the rows the tab shows, so the BattalionOS row counts when it is there.
   const installedCount = installed.length + (osRow?.info ? 1 : 0);
-  const subtitle = (id: string) => {
-    const inst = m.installed.find((x) => x.id === id);
-    return inst ? `${id} · ${inst.version}` : id;
-  };
-  const icon = (id: string) => <AppIcon icon={iconOf(m, id)} className="size-5" />;
-  const browseRow = (id: string) => (
-    <button key={id} type="button" className="block w-full text-left" onClick={() => setPage(id)} aria-label={`Open ${labelOf(m, id)} page`}>
-      <ListRow
-        row={{ id, title: labelOf(m, id), subtitle: subtitle(id) }}
-        icon={icon(id)}
-        trailing={
-          <span className="flex items-center gap-1">
-            {m.catalog?.apps.find((c) => c.id === id)?.fromLocalRepo && <Chip tone="neutral">Local</Chip>}
-            <StateChip m={m} id={id} />
-          </span>
-        }
-      />
-    </button>
-  );
-  // Installed rows carry their own buttons, so the row itself is not a button.
-  const installedRow = (id: string) => {
-    const op = m.ops[id];
-    const busy = op?.kind === "working" || appView(m, id).kind === "installing";
-    const newer = availableOf(m, id);
-    return (
-      <div key={id} className="flex flex-col gap-1" data-installed={id}>
-        <ListRow
-          row={{ id, title: labelOf(m, id), subtitle: subtitle(id) }}
-          icon={icon(id)}
-          trailing={
-            <span className="flex items-center gap-1">
-              {m.installed.find((x) => x.id === id)?.personal && <Chip tone="neutral">Personal</Chip>}
-              {m.installed.find((x) => x.id === id)?.local && <Chip tone="neutral">Local</Chip>}
-              <StateChip m={m} id={id} />
-              {!busy && newer && (
-                <Button size="xs" onClick={() => a.update(id)} aria-label={`Update ${labelOf(m, id)}`}>
-                  Update
-                </Button>
-              )}
-              <Button size="xs" variant="outline" onClick={() => setPage(id)} aria-label={`Open ${labelOf(m, id)} page`}>
-                Details
-              </Button>
-              {!busy && (
-                <Button size="xs" variant="ghost" onClick={() => setPage(id)} aria-label={`Remove ${labelOf(m, id)}`}>
-                  Remove
-                </Button>
-              )}
-            </span>
-          }
-        />
-        {busy && <Progress m={m} id={id} fallback={op?.kind === "working" ? VERB[op.op] : "Working"} />}
-        <OpError m={m} id={id} a={a} />
-      </div>
-    );
-  };
+  // APP-COMPAT-1: a compatible local build counts as an update too.
+  const updates = installed.filter((id) => availableOf(m, id) || (m.catalog?.localBuilds?.[id] ?? []).some((b) => b.newer && b.compat?.status !== "needs")).length;
+  // ARMORY-PC-1: an app from a paired PC always asks before its first install (Browse, its page, Installed), with the PC's name and,
+  // for a test app of the PC's local repo, its own key's fingerprint (trusted for that app once the person says yes).
+  const [pcAsk, setPcAsk] = useState<string | null>(null);
+  const pcEntry = (id: string) => m.catalog?.apps.find((c) => c.id === id && (c.fromPc || c.source.startsWith("pc:")));
+  const aa: ArmoryActions = { ...a, install: (id) => (pcEntry(id) && appView(m, id).kind !== "installed" ? setPcAsk(id) : a.install(id)) };
+  const askEntry = pcAsk ? pcEntry(pcAsk) : undefined;
+  const askPc = askEntry ? (m.catalog?.pc?.find((p) => p.source === askEntry.source)?.name ?? "your PC") : "";
+  const BrowseView = phone ? BrowsePhone : Browse;
+  const Detail = phone ? AppDetailPhone : AppDetail;
 
   return (
     <main aria-label="Armory" className="flex h-full min-h-0 flex-col overflow-hidden bg-background text-foreground">
@@ -425,37 +290,67 @@ export function Armory({ m, a, osRow, repos, folder }: { m: Model; a: ArmoryActi
           </Button>
         </div>
       )}
-      <div className="min-h-0 flex-1 overflow-auto">
+      {/* ARMORY-PC-1: only the page scrolls down; nothing may push it sideways on a phone (the tab row scrolls by itself). */}
+      {/* ARMORY-CARD-2: the tabs and every page share one centred column (the Browse column's width); the column clips sideways
+          (overflow-x-clip, which no focus or snap can scroll), so the tab row can never be shifted out of view on the left. */}
+      <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
+        {pcAsk && askEntry && (
+          <div className={`sticky top-0 z-20 bg-background/95 backdrop-blur ${phone ? "p-3" : "px-4 pt-4"}`} data-pc-install-ask={pcAsk}>
+            <ConfirmBlock
+              label={`Install ${labelOf(m, pcAsk)}`}
+              text={pcInstallText(labelOf(m, pcAsk), askEntry.version, askPc, askEntry.testKey)}
+              confirm="Install"
+              onConfirm={() => {
+                setPcAsk(null);
+                a.install(pcAsk);
+              }}
+              onCancel={() => setPcAsk(null)}
+            />
+          </div>
+        )}
         {page ? (
-          <AppPage m={m} id={page} a={a} back={() => setPage(null)} folder={folder} />
+          <Detail m={m} id={page} a={aa} back={() => setPage(null)} folder={folder} />
         ) : (
-          <Tabs defaultValue="browse" className="p-4">
-            <TabsList>
-              <TabsTrigger value="browse">Browse</TabsTrigger>
-              <TabsTrigger value="installed">Installed ({installedCount})</TabsTrigger>
-              <TabsTrigger value="mine">My apps ({personalIds(m.installed).length})</TabsTrigger>
-              {repos && <TabsTrigger value="local">Local repos</TabsTrigger>}
+          <Tabs value={tab} onValueChange={(v) => (setTab(v), v === "installed" && a.look?.())} className={`mx-auto w-full min-w-0 overflow-x-clip ${phone ? "p-3" : "max-w-6xl px-6 pt-6 pb-4"}`}>
+            <TabsList className={`rounded-full ${phone ? "w-full max-w-full justify-start overflow-x-auto [scrollbar-width:none]" : ""}`} data-tabs-row>
+              <TabsTrigger className={TAB} value="browse">Browse</TabsTrigger>
+              <TabsTrigger className={TAB} value="installed">
+                Installed ({installedCount}){updates > 0 && <span className="ml-1 rounded-full bg-warn/20 px-1.5 text-[10px] text-warn">{updates}</span>}
+              </TabsTrigger>
+              <TabsTrigger className={TAB} value="mine">My apps ({personalIds(m.installed).length})</TabsTrigger>
+              {repos && <TabsTrigger className={TAB} value="local">Local repos</TabsTrigger>}
+              {pc && <TabsTrigger className={TAB} value="pc">Your PC</TabsTrigger>}
             </TabsList>
-            <TabsContent value="browse" className="mt-3 flex flex-col gap-2">
-              {m.catalogLoading && !m.catalog && <ProgressLine value={null} />}
-              {!m.catalog && m.catalogError && (
-                <EmptyState icon={<CloudOff />} title="The app list could not be loaded" hint={m.catalogError} action={<Button size="sm" onClick={a.reload}>Retry</Button>} />
-              )}
-              {m.catalog && browse.length === 0 && <EmptyState icon={<Boxes />} title="No apps in the catalog yet" />}
-              {browse.map(browseRow)}
+            <TabsContent value="browse" className="mt-4 min-w-0">
+              <BrowseView m={m} a={aa} filter={filter} setFilter={setFilter} details={setPage} repos={repoList} />
             </TabsContent>
-            <TabsContent value="installed" className="mt-3 flex flex-col gap-2">
+            <TabsContent value="installed" className="mx-auto mt-3 flex w-full max-w-3xl flex-col gap-3">
               {folder && <InstallFromFolder m={m} f={folder} />}
               {osRow && <OsRow m={m} os={osRow} />}
-              {installedCount === 0 && <EmptyState icon={<Boxes />} title="Nothing installed yet" hint="Install an app from Browse and it appears on the desktop." />}
-              {installed.map(installedRow)}
+              {!m.loaded && !m.listError && <div aria-busy="true" aria-label="Loading installed apps" className="h-24 animate-pulse rounded-xl border bg-card" />}
+              {m.listError && <EmptyState icon={<CloudOff />} title="The installed apps could not be read" hint={m.listError} action={<Button size="sm" onClick={a.reload}>Retry</Button>} />}
+              {m.loaded && installedCount === 0 && (
+                <EmptyState icon={<Boxes />} title="Nothing installed yet" hint="Install an app from Browse and it appears on the desktop." action={<Button size="sm" onClick={() => setTab("browse")}>Browse apps</Button>} />
+              )}
+              {installed.length > 0 && (
+                <ul aria-label="Installed apps" className="divide-y rounded-xl border bg-card">
+                  {installed.map((id) => (
+                    <InstalledRow key={id} m={m} id={id} a={aa} details={setPage} />
+                  ))}
+                </ul>
+              )}
             </TabsContent>
-            <TabsContent value="mine" className="mt-3 flex flex-col gap-2">
+            <TabsContent value="mine" className="mt-3 flex min-w-0 flex-col gap-2">
               <MyApps m={m} a={a} details={setPage} />
             </TabsContent>
             {repos && (
-              <TabsContent value="local" className="mt-3 flex flex-col gap-2">
+              <TabsContent value="local" className="mt-3 flex min-w-0 flex-col gap-2">
                 <LocalRepos r={repos} />
+              </TabsContent>
+            )}
+            {pc && (
+              <TabsContent value="pc" className="mx-auto mt-3 flex w-full min-w-0 max-w-3xl flex-col gap-2">
+                <YourPc m={m} a={a} pc={pc.api} details={setPage} offer={offer} canScan={pc.canScan} notices={pc.notices} changed={pc.changed} />
               </TabsContent>
             )}
           </Tabs>
@@ -502,13 +397,13 @@ export function LocalRepos({ r }: { r: LocalRepoActions }) {
       </p>
       {error && <RefusalBanner text={error} onDismiss={() => setError(null)} />}
       <form
-        className="flex gap-2"
+        className="flex flex-wrap gap-2"
         onSubmit={(e) => {
           e.preventDefault();
           if (name.trim()) void run(r.add(name.trim())).then(() => setName(""));
         }}
       >
-        <Input aria-label="New local repo name" placeholder="New repo name, e.g. Experiments" value={name} onChange={(e) => setName(e.target.value)} />
+        <Input className="min-w-0 flex-1 basis-48" aria-label="New local repo name" placeholder="New repo name, e.g. Experiments" value={name} onChange={(e) => setName(e.target.value)} />
         <Button type="submit" size="sm" disabled={!name.trim()}>
           Add repo
         </Button>
@@ -523,13 +418,13 @@ export function LocalRepos({ r }: { r: LocalRepoActions }) {
         <div key={repo.path} className="flex flex-col gap-1" data-local-repo={repo.name}>
           {editing?.name === repo.name ? (
             <form
-              className="flex gap-2"
+              className="flex flex-wrap gap-2"
               onSubmit={(e) => {
                 e.preventDefault();
                 if (editing.to.trim()) void run(r.rename(repo.name, editing.to.trim())).then(() => setEditing(null));
               }}
             >
-              <Input aria-label={`New name for ${repo.name}`} value={editing.to} onChange={(e) => setEditing({ name: repo.name, to: e.target.value })} autoFocus />
+              <Input className="min-w-0 flex-1 basis-40" aria-label={`New name for ${repo.name}`} value={editing.to} onChange={(e) => setEditing({ name: repo.name, to: e.target.value })} autoFocus />
               <Button type="submit" size="sm">
                 Save
               </Button>
@@ -538,14 +433,15 @@ export function LocalRepos({ r }: { r: LocalRepoActions }) {
               </Button>
             </form>
           ) : (
-            <ListRow
-              row={{ id: repo.path, title: repo.name, subtitle: repo.path }}
+            <WrapRow
+              title={repo.name}
+              subtitle={repo.path}
               icon={<Boxes className="size-5" />}
               trailing={
                 repo.registered ? (
                   <Chip tone="neutral">Set in os.json</Chip>
                 ) : (
-                  <span className="flex items-center gap-1">
+                  <span className="flex flex-wrap items-center gap-1">
                     {repo.linked && <Chip tone="neutral">Folder</Chip>}
                     <Button size="xs" variant="outline" onClick={() => setEditing({ name: repo.name, to: repo.name })} aria-label={`Rename ${repo.name}`}>
                       Rename
@@ -590,15 +486,18 @@ export function MyApps({ m, a, details }: { m: Model; a: ArmoryActions; details:
         const inst = m.installed.find((x) => x.id === id)!;
         return (
           <div key={id} className="flex flex-col gap-1" data-my-app={id}>
-            <ListRow
-              row={{ id, title: labelOf(m, id), subtitle: `made by ${inst.personal?.agent ?? "an agent"} · ${inst.version}` }}
+            <WrapRow
+              title={labelOf(m, id)}
+              subtitle={`made by ${inst.personal?.agent ?? "an agent"} · ${inst.version}`}
               icon={<AppIcon icon={iconOf(m, id)} className="size-5" />}
               trailing={
-                <span className="flex items-center gap-1">
+                <span className="flex flex-wrap items-center gap-1">
                   <StateChip m={m} id={id} />
-                  <Button size="xs" onClick={() => a.open(id)} aria-label={`Open ${labelOf(m, id)}`}>
-                    Open
-                  </Button>
+                  {!isToolOnly(m, id) && (
+                    <Button size="xs" onClick={() => a.open(id)} aria-label={`Open ${labelOf(m, id)}`}>
+                      Open
+                    </Button>
+                  )}
                   <Button size="xs" variant="outline" onClick={() => details(id)} aria-label={`Open ${labelOf(m, id)} page`}>
                     Details
                   </Button>

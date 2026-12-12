@@ -12,7 +12,7 @@
 // Without BOS_APP_SIGNING_KEY it signs with a THROWAWAY key (printed as such): fine for a local test, never for a release.
 //
 // Options: --app <folder> (default dist-app)  --out <folder> (default out)  --base-url <https://.../> (default: file: urls
-// of the out folder)  --platforms windows-x86_64,android-aarch64  --channel stable
+// of the out folder)  --platforms windows-x86_64,android-aarch64,linux-x86_64  --channel stable
 import { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
@@ -48,7 +48,7 @@ function files(dir) {
  * @param {{ app?: string, out?: string, baseUrl?: string, platforms?: string[], channel?: string,
  *   env?: Record<string, string | undefined>, now?: number, log?: (s: string) => void }} [opts]
  */
-export function pack({ app = "dist-app", out = "out", baseUrl, platforms = ["windows-x86_64", "android-aarch64"], channel = "stable", env = process.env, now = Date.now(), log = console.log } = {}) {
+export function pack({ app = "dist-app", out = "out", baseUrl, platforms = ["windows-x86_64", "android-aarch64", "linux-x86_64"], channel = "stable", env = process.env, now = Date.now(), log = console.log } = {}) {
   const appDir = resolve(app);
   const manifest = JSON.parse(readFileSync(join(appDir, "app.json"), "utf8"));
   for (const f of ["id", "name", "version"]) if (typeof manifest[f] !== "string") throw new Error(`app.json has no ${f}`);
@@ -72,6 +72,9 @@ export function pack({ app = "dist-app", out = "out", baseUrl, platforms = ["win
   const base = baseUrl ? (baseUrl.endsWith("/") ? baseUrl : baseUrl + "/") : pathToFileURL(outDir + sep).href;
   /** @type {{ version: string, contract: number, stateSchema: number, platforms: Record<string, FeedPlatform> }} */
   const feed = { version: manifest.version, contract: manifest.contract?.max ?? 1, stateSchema: manifest.state?.schema ?? 1, platforms: {} };
+  // APP-COMPAT-1: the OS judges an offered version before it downloads it, from these two (copied from app.json).
+  if (Array.isArray(manifest.requires) && manifest.requires.length) feed.requires = manifest.requires;
+  if (manifest.engines && Object.keys(manifest.engines).length) feed.engines = manifest.engines;
   for (const platform of platforms) {
     const name = `${manifest.id}-${manifest.version}-${platform}.bosapp`;
     const signature = signBytes(key, bytes, name, now);

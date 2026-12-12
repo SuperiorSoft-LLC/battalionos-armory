@@ -1,19 +1,65 @@
-// SPDX-License-Identifier: MPL-2.0
+// SPDX-License-Identifier: Apache-2.0
 // What the Armory asks of BattalionOS. Under the OS every call is an `os_armory_*` frame call (docs/commands.md, "The Armory
 // app's calls"): the OS checks that this app holds `armory.manage` and is signed by BattalionOS, then runs the same code as its
 // own commands. Folders and files are picked with the OS's pickers (`os_pick_folder` / `os_pick_file`, `files.user`). The OS
 // tells this page about progress, changed apps and its own update as `os_armory_*` events.
 import { connect, frameTransport, type Transport } from "@battalionos/app-api";
-import type { ArmoryProgress, Catalog, FolderRequest, FolderResult, InstalledApp, LocalRepo, NotReady } from "./types";
+import type { ArmoryProgress, ArmoryRoute, Catalog, FolderRequest, FolderResult, InstalledApp, InstalledTool, LocalRepo, NoticesState, NotReady, PcSourcesInfo, TrustAsk } from "./types";
 import type { OsUpdateInfo } from "./osUpdate";
+
+/** SOURCES-LIVE-1: what the OS says changed in where apps come from (`os_sources_changed`). */
+export interface SourcesChange {
+  /** `settings`, `local`, `remote`, `updates`. */
+  what: string[];
+  /** A catalog url, `local:<repo name>` or `os.json`. */
+  sources: string[];
+  /** Installed apps now offered a newer version. */
+  updates: { id: string; installed: string; available: string }[];
+}
+
+/** ARMORY-PC-1: "Your PC", on an OS that serves it (bos.armory 1.1, this app holding `armory.pc`). The `os_armory_pc_*` calls run
+ *  the OS's own pairing code; routes, the scanner, PC notices and the package picker are the OS shell's (an Android host's). */
+export interface PcApi {
+  sources(): Promise<PcSourcesInfo>;
+  /** The OS's checks on an untrusted pairing text: the PC's name for the confirm. Never pairs. */
+  check(payload: string): Promise<{ name: string }>;
+  pair(payload: string, deviceName: string): Promise<void>;
+  unpair(id: string): Promise<void>;
+  /** pcRepo.autoUpdate on: the OS updates the apps from the PC that have a newer version; off: nothing. */
+  autoUpdate(): Promise<void>;
+  /** "Developer installs" on this device: `on` given sets it; answers the switch. */
+  developerInstalls(on?: boolean): Promise<boolean>;
+  /** What this device has: the code scanner, PC notices, the phone's package picker (an Android OS has all three). */
+  device(): Promise<{ scan: boolean; notices: boolean; pick: boolean }>;
+  /** What the OS handed this Armory since the last take, oldest first. */
+  takeRoutes(): Promise<ArmoryRoute[]>;
+  /** The OS has a route waiting. */
+  onRoute(cb: () => void): () => void;
+  /** The phone's code scanner: the text, or null when cancelled. Refused where there is none. */
+  scan(): Promise<string | null>;
+  /** The PC notices state, or null where the device has none. */
+  notices(): Promise<NoticesState | null>;
+  noticesFast(on: boolean): Promise<void>;
+  noticesPermission(): Promise<void>;
+  onNotices(cb: (s: NoticesState) => void): () => void;
+  /** The phone's file picker for a .bosapp: the file arrives as a `package` route. Refused where there is none. */
+  pickPackage(): Promise<void>;
+}
 
 export interface ArmoryApi {
   listApps(): Promise<InstalledApp[]>;
   catalog(): Promise<Catalog>;
+  /** ARMORY-TOOLONLY-1: the tools installed apps put on the BattalionOS Path. An OS before bos.tools refuses it. */
+  tools?(): Promise<InstalledTool[]>;
   install(id: string, channel?: string): Promise<void>;
   /** `now` = "Update now" (the app checkpoints at once). A running app that did not get ready in time answers NotReady. */
   update(id: string, now?: boolean): Promise<NotReady | undefined>;
   updateLater(id: string): Promise<void>;
+  /** APP-COMPAT-1 "Update x (local build: <repo>)". The first build from a repo under another key answers the trust question
+   *  (nothing changed); called again with its `fingerprint`, the repo is trusted from then on. */
+  updateLocal?(id: string, source: string, fingerprint?: string): Promise<TrustAsk | NotReady | undefined>;
+  /** APP-COMPAT-1 "Back to release": the release the local build replaced, data kept. */
+  backToRelease?(id: string): Promise<NotReady | undefined>;
   rollback(id: string): Promise<void>;
   remove(id: string): Promise<void>;
   setChannel(id: string, channel: string): Promise<void>;
@@ -36,6 +82,16 @@ export interface ArmoryApi {
   /** An app was installed, updated, rolled back or removed (by this page, the OS, or an agent). */
   onChanged(cb: () => void): () => void;
   onOsUpdate(cb: (i: OsUpdateInfo) => void): () => void;
+  /** SOURCES-LIVE-1: where apps come from changed, however it changed (a local repo or linked folder written, os.json edited, a
+   *  remote catalog or an installed app's feed updated): the OS noticed it by itself and tells every app page the same generic
+   *  `os_sources_changed` (`{what, sources, updates}`). An OS from before it never says so. */
+  onSourcesChanged?(cb: (change: SourcesChange) => void): () => void;
+  /** FIX-ARMORY-REFRESH-2: one of this app's windows went to the top (WM-2 `os_win` `change: "focus"`: its taskbar entry, its title
+   *  bar, a click into it from another window). Under the OS the page is a frame in a window the shell draws, so raising it fires no
+   *  `focus` or `visibilitychange` in the page; this event is what it gets. */
+  onWinFocus?(cb: () => void): () => void;
+  /** ARMORY-PC-1: Your PC. Present on every OS frame; whether the OS serves it is `armoryPc` on this app's own installed entry. */
+  pc?: PcApi;
 }
 
 export const errText = (e: unknown): string => (typeof e === "string" ? e : e instanceof Error ? e.message : JSON.stringify(e));
@@ -56,6 +112,7 @@ export function armoryOver(t: Transport, pick: { folder(title: string): Promise<
   };
   return {
     listApps: () => call("os_armory_list"),
+    tools: async () => (await call<{ tools: InstalledTool[] }>("os_cap_call", { cmd: "tools.list", args: {} })).tools,
     catalog: async () => normalizeCatalog(await call<Catalog>("os_armory_catalog")),
     install: async (app, channel) => void (await call("os_armory_install", { app, ...(channel ? { channel } : {}) })),
     update: async (app, now) => {
@@ -63,6 +120,15 @@ export function armoryOver(t: Transport, pick: { folder(title: string): Promise<
       return r && r.notReady ? (r as unknown as NotReady) : undefined;
     },
     updateLater: async (app) => void (await call("os_armory_update_later", { app })),
+    updateLocal: async (app, source, fingerprint) => {
+      const r = await call<Record<string, unknown> | null>("os_armory_update_local", { app, source, ...(fingerprint ? { fingerprint } : {}) });
+      if (r && r.confirm === "trustsSource") return { source: String(r.source), fingerprint: String(r.fingerprint), keeps: (r.keeps as string[]) ?? [], message: String(r.message ?? "") };
+      return r && r.notReady ? (r as unknown as NotReady) : undefined;
+    },
+    backToRelease: async (app) => {
+      const r = await call<Record<string, unknown> | null>("os_armory_back_to_release", { app });
+      return r && r.notReady ? (r as unknown as NotReady) : undefined;
+    },
     rollback: async (app) => void (await call("os_armory_rollback", { app })),
     remove: async (app) => void (await call("os_armory_remove", { app })),
     setChannel: async (app, channel) => void (await call("os_armory_set_channel", { app, channel })),
@@ -87,6 +153,25 @@ export function armoryOver(t: Transport, pick: { folder(title: string): Promise<
     onProgress: (cb) => on("os_armory_progress", (m) => cb(strip(m) as unknown as ArmoryProgress)),
     onChanged: (cb) => on("os_armory_changed", () => cb()),
     onOsUpdate: (cb) => on("os_armory_os_update", (m) => cb(strip(m) as unknown as OsUpdateInfo)),
+    onSourcesChanged: (cb) => on("os_sources_changed", (m) => cb(strip(m) as unknown as SourcesChange)),
+    onWinFocus: (cb) => on("os_win", (m) => void (m.change === "focus" && cb())),
+    pc: {
+      sources: () => call("os_armory_pc_sources"),
+      check: (payload) => call("os_armory_pc_pair_check", { payload }),
+      pair: async (payload, deviceName) => void (await call("os_armory_pc_pair", { payload, deviceName })),
+      unpair: async (id) => void (await call("os_armory_pc_unpair", { id })),
+      autoUpdate: async () => void (await call("os_armory_pc_auto_update")),
+      developerInstalls: async (on) => Boolean((await call<{ on: boolean }>("os_armory_developer_installs", on === undefined ? {} : { on })).on),
+      device: () => call("os_armory_pc_device"),
+      takeRoutes: async () => (await call<ArmoryRoute[] | null>("os_armory_route_take")) ?? [],
+      onRoute: (cb) => on("os_armory_route", () => cb()),
+      scan: () => call("os_armory_pc_scan"),
+      notices: () => call("os_armory_pc_notices"),
+      noticesFast: async (on) => void (await call("os_armory_pc_notices_fast", { on })),
+      noticesPermission: async () => void (await call("os_armory_pc_notices_permission")),
+      onNotices: (cb) => on("os_armory_pc_notices", (m) => m.state && cb(m.state as NoticesState)),
+      pickPackage: async () => void (await call("os_armory_package_pick")),
+    },
   };
 }
 

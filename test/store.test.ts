@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MPL-2.0
+// SPDX-License-Identifier: Apache-2.0
 // The Armory's model: an install through the one runner shows progress and ends installed; a failure keeps its text; the
 // lists, channels and the BattalionOS row say what the shell's Armory said.
 import { describe, expect, it } from "vitest";

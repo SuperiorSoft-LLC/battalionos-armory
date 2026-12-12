@@ -1,8 +1,8 @@
-// SPDX-License-Identifier: MPL-2.0
+// SPDX-License-Identifier: Apache-2.0
 // The Armory's state, pure so every app state, offline and failed install are tested without a window (ported from the OS shell's
 // store.ts: the Armory's part of it). One owner: the model; the views only read it through the selectors below. Nothing here names
 // an app.
-import type { AppStateName, ArmoryOp, ArmoryProgress, Catalog, InstalledApp, NotReady } from "./types";
+import type { AppStateName, ArmoryOp, ArmoryProgress, Catalog, CatalogEntry, InstalledApp, InstalledTool, NotReady, TrustAsk } from "./types";
 
 export type InstallPhase = { kind: "installing" } | { kind: "failed"; error: string };
 /** An update, rollback or remove of this session: running, or failed with the text the Armory gave (Retry runs it again). */
@@ -11,6 +11,8 @@ export type OpPhase = { kind: "working"; op: ArmoryOp } | { kind: "failed"; op: 
 export interface Model {
   loaded: boolean;
   installed: InstalledApp[];
+  /** ARMORY-TOOLONLY-1: the tools on the BattalionOS Path (empty when the OS cannot list them). */
+  tools: InstalledTool[];
   listError: string | null;
   catalog: Catalog | null;
   /** The catalog could not be read at all (no cache either). */
@@ -20,13 +22,16 @@ export interface Model {
   ops: Record<string, OpPhase>;
   /** The last progress report per app while its action runs. */
   progress: Record<string, ArmoryProgress>;
+  /** APP-COMPAT-1: the one-time trust question of a local-build update, per app, until the person answers it. */
+  trustAsks: Record<string, TrustAsk>;
 }
 
-export const initial: Model = { loaded: false, installed: [], listError: null, catalog: null, catalogError: null, catalogLoading: false, installs: {}, ops: {}, progress: {} };
+export const initial: Model = { loaded: false, installed: [], tools: [], listError: null, catalog: null, catalogError: null, catalogLoading: false, installs: {}, ops: {}, progress: {}, trustAsks: {} };
 
 export type Action =
   | { type: "installed-loaded"; apps: InstalledApp[] }
   | { type: "installed-failed"; error: string }
+  | { type: "tools-loaded"; tools: InstalledTool[] }
   | { type: "catalog-loading" }
   | { type: "catalog-loaded"; catalog: Catalog }
   | { type: "catalog-failed"; error: string }
@@ -38,7 +43,9 @@ export type Action =
   | { type: "op-failed"; id: string; op: ArmoryOp; error: string }
   | { type: "op-dismissed"; id: string }
   | { type: "op-not-ready"; id: string; version: string; reason: string; etaMs: number | null }
-  | { type: "progress"; p: ArmoryProgress };
+  | { type: "progress"; p: ArmoryProgress }
+  | { type: "trust-asked"; id: string; ask: TrustAsk }
+  | { type: "trust-cleared"; id: string };
 
 const without = <T,>(r: Record<string, T>, id: string): Record<string, T> => {
   const { [id]: _gone, ...rest } = r;
@@ -49,6 +56,8 @@ export function reduce(m: Model, a: Action): Model {
   switch (a.type) {
     case "installed-loaded":
       return { ...m, loaded: true, installed: a.apps, listError: null };
+    case "tools-loaded":
+      return { ...m, tools: a.tools };
     case "installed-failed":
       return { ...m, loaded: true, listError: a.error };
     case "catalog-loading":
@@ -74,13 +83,17 @@ export function reduce(m: Model, a: Action): Model {
       return { ...m, ops: { ...m.ops, [a.id]: { kind: "not-ready", op: "update", version: a.version, reason: a.reason, etaMs: a.etaMs } }, progress: without(m.progress, a.id) };
     case "progress":
       return { ...m, progress: { ...m.progress, [a.p.id]: a.p } };
+    case "trust-asked":
+      return { ...m, trustAsks: { ...(m.trustAsks ?? {}), [a.id]: a.ask } };
+    case "trust-cleared":
+      return { ...m, trustAsks: without(m.trustAsks ?? {}, a.id) };
   }
 }
 
 /** What one app is, for the Armory and the desktop. An install of this session (installing, failed) wins over the stored state. */
 export type AppView =
   | { kind: "available" }
-  | { kind: "incompatible" }
+  | { kind: "incompatible"; needs?: string }
   | { kind: "unavailable"; reason: string }
   | { kind: "installing"; stage: string }
   | { kind: "failed"; error: string }
@@ -131,6 +144,8 @@ export function appView(m: Model, id: string): AppView {
   if (phase?.kind === "installing") return { kind: "installing", stage: live ?? "Installing" };
   if (inst && inst.state !== "absent") return { kind: "installed", running: RUNNING.includes(inst.state), version: inst.version };
   const entry = m.catalog?.apps.find((c) => c.id === id);
+  // APP-COMPAT-1: the OS's verdict on the offered version ("Needs BattalionOS ≥ x"); install is not offered then.
+  if (entry?.compat?.status === "needs") return { kind: "incompatible", needs: `Needs ${(entry.compat.needs ?? []).join(", ")}` };
   if (entry && !entry.compatible) return { kind: "incompatible" };
   if (entry?.unavailable) return { kind: "unavailable", reason: entry.unavailable };
   return { kind: "available" };
@@ -138,6 +153,29 @@ export function appView(m: Model, id: string): AppView {
 
 /** The installed apps (any state but absent and being removed): the Installed tab. */
 export const desktopIds = (m: Model): string[] => m.installed.filter((a) => a.state !== "absent" && a.state !== "removing").map((a) => a.id);
+
+/** ARMORY-BROWSE-1: newer than (1), older than (-1) or the same as (0); a known version beats an unknown one. */
+export const newerThan = (a?: string | null, b?: string | null): number => (a && b ? compareVersions(a, b) : a ? 1 : b ? -1 : 0);
+
+/** ARMORY-BROWSE-1: the entry Browse shows for `id`: of every source that lists it, the newest version (the first listed wins a
+ *  tie, which is the OS's own order). */
+export function entryOf(m: Model, id: string): CatalogEntry | undefined {
+  let best: CatalogEntry | undefined;
+  for (const e of m.catalog?.apps ?? []) if (e.id === id && (!best || newerThan(e.version, best.version) > 0)) best = e;
+  return best;
+}
+
+/** ARMORY-TOOLONLY-1: the OS's record of an app that is on this device, which then says what it ships. A fresh install that is
+ *  still downloading or verifying has nothing on disk yet, so the catalog still speaks for it. */
+export const onDevice = (m: Model, id: string): InstalledApp | undefined => m.installed.find((a) => a.id === id && !["absent", "downloading", "verifying"].includes(a.state));
+/** An app that ships tools only: what the installed version says, else (before an install) what the catalog entry says. */
+export const isToolOnly = (m: Model, id: string): boolean => {
+  const inst = onDevice(m, id);
+  return inst ? !!inst.toolOnly : entryOf(m, id)?.toolOnly === true;
+};
+/** The tools app `id` put on the BattalionOS Path, or (before an install) the ones its catalog entry says it will. */
+export const toolsOf = (m: Model, id: string): InstalledTool[] =>
+  onDevice(m, id) ? m.tools.filter((t) => t.app === id) : (entryOf(m, id)?.cli ?? []).map((t) => ({ ...t, app: id }));
 
 /** Offline means the list is a cache, or nothing could be read. A source error beside a live list is only a warning. */
 export interface Offline { offline: boolean; reason: string | null }
